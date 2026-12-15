@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Screen } from "./navigation";
-import { SCREEN_LABELS } from "./navigation";
 import {
   api,
   apiBase,
@@ -12,8 +11,25 @@ import {
   type JoinContext,
   type Meeting,
 } from "./api";
+import {
+  getLocale,
+  initLocale,
+  LOCALE_LABELS,
+  LOCALES,
+  setLocale,
+  subscribeLocale,
+  t,
+  type Locale,
+} from "./i18n";
 
 const NAV: Screen[] = ["home", "join", "schedule", "settings"];
+
+const NAV_KEYS: Record<(typeof NAV)[number], "nav.home" | "nav.join" | "nav.schedule" | "nav.settings"> = {
+  home: "nav.home",
+  join: "nav.join",
+  schedule: "nav.schedule",
+  settings: "nav.settings",
+};
 
 function Btn({
   children,
@@ -107,11 +123,22 @@ export default function App() {
   const [waiting, setWaiting] = useState(0);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [signedIn, setSignedIn] = useState(!!getAccessToken());
+  const [locale, setLocaleState] = useState<Locale>("en");
   const go = (next: Screen) => {
     setError("");
     setScreen(next);
   };
   const immersive = screen === "room";
+
+  useEffect(() => {
+    initLocale();
+    setLocaleState(getLocale());
+    document.documentElement.lang = getLocale() === "zh" ? "zh-CN" : getLocale();
+    document.documentElement.dir = getLocale() === "ar" ? "rtl" : "ltr";
+    return subscribeLocale((next) => {
+      setLocaleState(next);
+    });
+  }, []);
 
   useEffect(() => {
     void api
@@ -260,10 +287,10 @@ export default function App() {
               <BrandMark />
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-display text-[1.25rem] font-semibold tracking-tight text-white">
-                  EKD Connect
+                  {t("brand.product")}
                 </span>
                 <span className="hidden truncate text-[0.75rem] text-white/65 sm:block">
-                  Where everyone has a place.
+                  {t("brand.tagline")}
                 </span>
               </span>
             </button>
@@ -278,16 +305,31 @@ export default function App() {
                   aria-current={screen === id ? "page" : undefined}
                   onClick={() => go(id)}
                 >
-                  {SCREEN_LABELS[id]}
+                  {t(NAV_KEYS[id])}
                 </button>
               ))}
+              <label className="ml-2 inline-flex items-center">
+                <span className="sr-only">{t("settings.language")}</span>
+                <select
+                  className="min-h-9 rounded-md border border-white/25 bg-white/10 px-2 py-1.5 text-sm font-semibold text-white"
+                  value={locale}
+                  aria-label={t("settings.language")}
+                  onChange={(e) => setLocale(e.target.value as Locale)}
+                >
+                  {LOCALES.map((code) => (
+                    <option key={code} value={code} className="bg-ekd-navy text-white">
+                      {LOCALE_LABELS[code]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {signedIn ? (
                 <Btn
                   variant="ghost"
                   className="ml-2 !px-3 !py-1.5 text-sm"
                   onClick={() => void signOut()}
                 >
-                  Sign out
+                  {t("nav.signOut")}
                 </Btn>
               ) : (
                 <Btn
@@ -295,7 +337,7 @@ export default function App() {
                   className="ml-2 !px-3 !py-1.5 text-sm"
                   onClick={() => go("auth")}
                 >
-                  Sign in
+                  {t("nav.signIn")}
                 </Btn>
               )}
             </nav>
@@ -404,21 +446,21 @@ export default function App() {
                   </p>
                   <div className="flex flex-wrap gap-3">
                     <Btn variant="primary" disabled={busy} onClick={() => void newMeeting()}>
-                      {busy ? "Creating…" : "New meeting"}
+                      {busy ? t("home.creating") : t("home.newMeeting")}
                     </Btn>
                     <Btn variant="ghost" onClick={() => go("join")}>
-                      Join
+                      {t("home.join")}
                     </Btn>
                     <Btn variant="ghost" onClick={() => go("schedule")}>
-                      Schedule
+                      {t("nav.schedule")}
                     </Btn>
                     {signedIn ? (
                       <Btn variant="ghost" onClick={() => void signOut()}>
-                        Sign out
+                        {t("nav.signOut")}
                       </Btn>
                     ) : (
                       <Btn variant="ghost" onClick={() => go("auth")}>
-                        Sign in
+                        {t("nav.signIn")}
                       </Btn>
                     )}
                   </div>
@@ -522,16 +564,13 @@ export default function App() {
 
           {screen === "auth" ? (
             <Panel className="mx-auto mt-4 max-w-[420px]">
-              <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Sign in</h1>
-              <p className="m-0 text-ekd-charcoal/65">
-                Guests can join by link without an account. Sign in to host, schedule, and manage
-                meetings.
-              </p>
+              <h1 className="font-display m-0 text-[2rem] text-ekd-brown">{t("auth.title")}</h1>
+              <p className="m-0 text-ekd-charcoal/65">{t("auth.lead")}</p>
               <Btn className="w-full" onClick={() => void googleSignIn()}>
-                Continue with Google
+                {t("auth.google")}
               </Btn>
               <p className="m-0 text-center text-xs text-ekd-charcoal/55">or email</p>
-              <Field id="email" label="Email">
+              <Field id="email" label={t("auth.email")}>
                 <input
                   id="email"
                   className={inputClass}
@@ -541,7 +580,7 @@ export default function App() {
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </Field>
-              <Field id="password" label="Password">
+              <Field id="password" label={t("auth.password")}>
                 <input
                   id="password"
                   className={inputClass}
@@ -551,7 +590,7 @@ export default function App() {
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </Field>
-              <Field id="display" label="Display name (optional)">
+              <Field id="display" label={t("auth.displayName")}>
                 <input
                   id="display"
                   className={inputClass}
@@ -570,10 +609,10 @@ export default function App() {
                 disabled={busy || !email || !password}
                 onClick={() => void signIn()}
               >
-                {busy ? "Signing in…" : "Sign in"}
+                {busy ? t("auth.submitting") : t("auth.submit")}
               </Btn>
               <Btn className="w-full" onClick={() => go("join")}>
-                Join as guest
+                {t("home.join")}
               </Btn>
             </Panel>
           ) : null}
@@ -582,14 +621,14 @@ export default function App() {
             <div className="grid items-start gap-10 lg:grid-cols-2">
               <div>
                 <h1 className="font-display m-0 text-[clamp(2rem,4vw,2.75rem)] text-ekd-brown">
-                  Join a meeting
+                  {t("join.title")}
                 </h1>
                 <p className="m-0 mt-3 max-w-md text-lg text-ekd-charcoal/65">
                   Paste a meeting link or ID. Guests do not need an account.
                 </p>
               </div>
               <Panel className="max-w-none">
-                <Field id="link" label="Meeting link or ID">
+                <Field id="link" label={t("join.meeting")}>
                   <input
                     id="link"
                     className={inputClass}
@@ -598,7 +637,7 @@ export default function App() {
                     placeholder="https://connect.ekddigital.com/… or meeting ID"
                   />
                 </Field>
-                <Field id="pass" label="Passcode (optional)">
+                <Field id="pass" label={t("join.passcode")}>
                   <input
                     id="pass"
                     className={inputClass}
@@ -614,7 +653,7 @@ export default function App() {
                     onClick={() => {
                       const meetingId = parseMeetingId(meetingInput);
                       if (!meetingId) {
-                        setError("Enter a meeting link or ID.");
+                        setError(t("join.needMeeting"));
                         return;
                       }
                       setJoin({
@@ -626,7 +665,7 @@ export default function App() {
                       go("prejoin");
                     }}
                   >
-                    Continue to pre-join
+                    {t("join.continue")}
                   </Btn>
                   <Btn onClick={() => go("home")}>Cancel</Btn>
                 </div>
@@ -733,7 +772,23 @@ export default function App() {
 
           {screen === "settings" ? (
             <Panel>
-              <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Settings</h1>
+              <h1 className="font-display m-0 text-[2rem] text-ekd-brown">{t("settings.title")}</h1>
+              <div className="grid gap-2 rounded-[10px] border border-ekd-brown/10 p-4">
+                <p className="m-0 text-sm font-semibold">{t("settings.language")}</p>
+                <p className="m-0 text-sm text-ekd-charcoal/65">{t("settings.languageHint")}</p>
+                <select
+                  className={inputClass}
+                  value={locale}
+                  aria-label={t("settings.language")}
+                  onChange={(e) => setLocale(e.target.value as Locale)}
+                >
+                  {LOCALES.map((code) => (
+                    <option key={code} value={code}>
+                      {LOCALE_LABELS[code]}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <label className="flex items-center gap-2">
                 <input type="checkbox" defaultChecked />
                 Prefer original sound (less processing)
