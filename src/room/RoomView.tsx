@@ -1,7 +1,9 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { JoinContext } from "../api";
 import { EMOJI_CATEGORIES } from "./emoji";
 import { useLiveRoom } from "./useLiveRoom";
+
+type SidePanel = "none" | "people" | "chat";
 
 function Btn({
   children,
@@ -31,6 +33,20 @@ function Btn({
   );
 }
 
+function avatarColor(label: string): string {
+  let h = 0;
+  for (let i = 0; i < label.length; i++) h = (h * 31 + label.charCodeAt(i)) >>> 0;
+  const hue = h % 360;
+  return `hsl(${hue} 42% 42%)`;
+}
+
+function initials(label: string): string {
+  const parts = label.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+}
+
 export function RoomView({
   join,
   onLeave,
@@ -45,9 +61,42 @@ export function RoomView({
     displayName: join.displayName,
     participantId: join.participantId,
   });
+  const [panel, setPanel] = useState<SidePanel>("none");
+  const [participantQuery, setParticipantQuery] = useState("");
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [muteAllHint, setMuteAllHint] = useState<string | null>(null);
+
+  const filteredPeople = useMemo(() => {
+    const q = participantQuery.trim().toLowerCase();
+    if (!q) return room.tiles;
+    return room.tiles.filter((t) => t.label.toLowerCase().includes(q));
+  }, [participantQuery, room.tiles]);
+
+  function togglePanel(next: Exclude<SidePanel, "none">) {
+    setPanel((prev) => (prev === next ? "none" : next));
+    setMuteAllHint(null);
+  }
+
+  async function copyInvite() {
+    const url = `https://connect.ekddigital.com/room?meeting=${encodeURIComponent(join.meetingId)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 2000);
+    } catch {
+      setInviteCopied(false);
+    }
+  }
+
+  function muteAllSoft() {
+    setMuteAllHint("Remote mute-all needs host media controls when live.");
+    window.setTimeout(() => setMuteAllHint(null), 3500);
+  }
+
+  const sidebarOpen = panel !== "none";
 
   return (
-    <div className="grid min-h-screen grid-rows-[auto_1fr_auto] bg-room-bg text-ekd-ivory">
+    <div className="grid h-dvh max-h-dvh min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-room-bg text-ekd-ivory">
       <div className="flex flex-wrap items-center gap-3 border-b border-ekd-ivory/10 bg-room-surface px-5 py-3">
         <img
           src="/ekd-connect.png"
@@ -67,52 +116,178 @@ export function RoomView({
         <span className="ml-auto opacity-75">{join.meetingId}</span>
       </div>
 
-      <div className="relative grid gap-3 p-4 md:grid-cols-[1fr_minmax(220px,280px)]">
-        <div className="grid content-start gap-3 sm:grid-cols-2">
-          {room.tiles.map((tile) => (
+      <div
+        className={`relative grid min-h-0 overflow-hidden ${
+          sidebarOpen ? "md:grid-cols-[minmax(0,1fr)_minmax(240px,20rem)]" : "grid-cols-1"
+        }`}
+      >
+        <div className="min-h-0 overflow-auto p-4">
+          {room.mediaPending ? (
             <div
-              key={tile.id}
-              className="relative aspect-video overflow-hidden rounded-[10px] border border-ekd-ivory/15 bg-room-elevated"
+              className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100"
+              role="status"
             >
-              {tile.kind === "local" ? (
-                <video
-                  ref={room.bindLocalVideo}
-                  className={`h-full w-full object-cover ${tile.cameraOff ? "hidden" : ""}`}
-                  autoPlay
-                  playsInline
-                  muted
-                />
-              ) : (
-                <video
-                  ref={(el) => room.bindRemoteVideo(tile.id, el)}
-                  className={`h-full w-full object-cover ${tile.cameraOff ? "hidden" : ""}`}
-                  autoPlay
-                  playsInline
-                />
-              )}
-              {tile.cameraOff ? (
-                <div className="grid h-full place-items-center text-lg font-semibold opacity-80">
-                  {tile.label}
-                </div>
-              ) : null}
-              <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/45 px-3 py-1.5 text-sm">
-                <span className="truncate">{tile.label}</span>
-                {tile.muted ? <span className="opacity-70">Muted</span> : null}
-                {tile.handUp ? <span aria-label="Hand raised">✋</span> : null}
-              </div>
+              Could not connect to media. Local preview and controls remain available — leave and
+              rejoin to retry.
             </div>
-          ))}
+          ) : null}
+          <div className="grid content-start gap-3 sm:grid-cols-2">
+            {room.tiles.map((tile) => (
+              <div
+                key={tile.id}
+                className="relative aspect-video overflow-hidden rounded-[10px] border border-ekd-ivory/15 bg-room-elevated"
+              >
+                {tile.kind === "local" ? (
+                  <video
+                    ref={room.bindLocalVideo}
+                    className={`h-full w-full object-cover ${tile.cameraOff ? "hidden" : ""}`}
+                    autoPlay
+                    playsInline
+                    muted
+                  />
+                ) : (
+                  <video
+                    ref={(el) => room.bindRemoteVideo(tile.id, el)}
+                    className={`h-full w-full object-cover ${tile.cameraOff ? "hidden" : ""}`}
+                    autoPlay
+                    playsInline
+                  />
+                )}
+                {tile.cameraOff ? (
+                  <div className="grid h-full place-items-center text-lg font-semibold opacity-80">
+                    {tile.label}
+                  </div>
+                ) : null}
+                <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/45 px-3 py-1.5 text-sm">
+                  <span className="truncate">{tile.label}</span>
+                  {tile.muted ? <span className="opacity-70">Muted</span> : null}
+                  {tile.handUp ? <span aria-label="Hand raised">✋</span> : null}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
-        {room.chatOpen ? (
-          <aside className="flex max-h-[70vh] flex-col rounded-[10px] border border-ekd-ivory/15 bg-room-surface">
-            <div className="border-b border-ekd-ivory/10 px-3 py-2 font-semibold">Chat</div>
+        {panel === "people" ? (
+          <aside
+            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
+            aria-label="Participants"
+          >
+            <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">
+              <h2 className="m-0 text-sm font-semibold">Participants ({room.tiles.length})</h2>
+              <button
+                type="button"
+                className="text-lg leading-none opacity-70 hover:opacity-100"
+                aria-label="Close participants"
+                onClick={() => setPanel("none")}
+              >
+                ×
+              </button>
+            </div>
+            <label className="block px-3 pt-2">
+              <span className="sr-only">Find a participant</span>
+              <input
+                type="search"
+                className="w-full rounded-md border border-ekd-ivory/20 bg-room-elevated px-3 py-2 text-sm text-ekd-ivory"
+                value={participantQuery}
+                onChange={(e) => setParticipantQuery(e.target.value)}
+                placeholder="Find a participant"
+              />
+            </label>
+            {join.isHost ? (
+              <div className="border-b border-ekd-ivory/10 px-3 py-2">
+                <strong className="text-sm">Waiting to Join</strong>
+                <p className="m-0 mt-1 text-xs opacity-70">Waiting room · Lobby off</p>
+              </div>
+            ) : null}
+            <ul className="m-0 min-h-0 flex-1 list-none space-y-1 overflow-y-auto p-2">
+              {filteredPeople.length === 0 ? (
+                <li className="px-2 py-3 text-sm opacity-60">No matches.</li>
+              ) : (
+                filteredPeople.map((p) => (
+                  <li
+                    key={p.id}
+                    className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-ekd-ivory/5"
+                  >
+                    <span
+                      className="grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
+                      style={{ background: avatarColor(p.label) }}
+                      aria-hidden
+                    >
+                      {initials(p.label)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm">
+                        {p.label}
+                        {p.kind === "local" ? " (Me)" : ""}
+                        {join.isHost && p.kind === "local" ? " (Host)" : ""}
+                      </div>
+                      {p.handUp ? <div className="text-xs opacity-65">Hand raised</div> : null}
+                    </div>
+                    <span className="inline-flex gap-1 text-xs opacity-85" aria-hidden>
+                      <span className={p.muted ? "opacity-35 line-through" : ""}>🎤</span>
+                      <span className={p.cameraOff ? "opacity-35 line-through" : ""}>📷</span>
+                    </span>
+                  </li>
+                ))
+              )}
+            </ul>
+            {muteAllHint ? (
+              <p className="m-0 border-t border-ekd-ivory/10 px-3 py-2 text-xs opacity-75">
+                {muteAllHint}
+              </p>
+            ) : null}
+            <div className="grid grid-cols-2 gap-2 border-t border-ekd-ivory/10 p-3">
+              <button
+                type="button"
+                className="rounded-md border border-ekd-ivory/20 bg-room-elevated px-2 py-2 text-sm font-semibold"
+                onClick={() => void copyInvite()}
+              >
+                {inviteCopied ? "Copied" : "Invite"}
+              </button>
+              {join.isHost ? (
+                <button
+                  type="button"
+                  className="rounded-md border border-ekd-ivory/20 bg-room-elevated px-2 py-2 text-sm font-semibold"
+                  onClick={muteAllSoft}
+                >
+                  Mute all
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="rounded-md border border-ekd-ivory/20 bg-room-elevated px-2 py-2 text-sm font-semibold"
+                  onClick={() => void room.toggleMute()}
+                >
+                  {room.muted ? "Unmute me" : "Mute me"}
+                </button>
+              )}
+            </div>
+          </aside>
+        ) : null}
+
+        {panel === "chat" ? (
+          <aside
+            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
+            aria-label="Chat"
+          >
+            <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">
+              <h2 className="m-0 text-sm font-semibold">Chat</h2>
+              <button
+                type="button"
+                className="text-lg leading-none opacity-70 hover:opacity-100"
+                aria-label="Close chat"
+                onClick={() => setPanel("none")}
+              >
+                ×
+              </button>
+            </div>
             {room.mediaPending ? (
               <p className="px-3 py-2 text-sm opacity-70">
                 Messages stay on this device until media is connected.
               </p>
             ) : null}
-            <ul className="m-0 flex-1 list-none space-y-3 overflow-y-auto p-3">
+            <ul className="m-0 min-h-0 flex-1 list-none space-y-3 overflow-y-auto p-3">
               {room.chatMessages.length === 0 ? (
                 <li className="opacity-60">No messages yet.</li>
               ) : (
@@ -147,7 +322,7 @@ export function RoomView({
                 ))
               )}
             </ul>
-            <div className="border-t border-ekd-ivory/10 p-2">
+            <div className="shrink-0 border-t border-ekd-ivory/10 p-2">
               {room.chatReplyTo ? (
                 <div className="mb-2 flex items-start gap-2 rounded-md border-s-2 border-ekd-gold bg-ekd-ivory/5 px-2 py-1.5 text-xs">
                   <div className="min-w-0 flex-1">
@@ -253,9 +428,12 @@ export function RoomView({
         </Btn>
         <Btn
           variant="ghost"
-          aria-pressed={room.chatOpen}
-          onClick={() => room.setChatOpen((v) => !v)}
+          aria-pressed={panel === "people"}
+          onClick={() => togglePanel("people")}
         >
+          Participants
+        </Btn>
+        <Btn variant="ghost" aria-pressed={panel === "chat"} onClick={() => togglePanel("chat")}>
           Chat
         </Btn>
         <Btn
