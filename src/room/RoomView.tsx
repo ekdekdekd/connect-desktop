@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { JoinContext } from "../api";
+import { EMOJI_CATEGORIES } from "./emoji";
 import { useLiveRoom } from "./useLiveRoom";
 
 function Btn({
@@ -111,36 +112,123 @@ export function RoomView({
                 Messages stay on this device until media is connected.
               </p>
             ) : null}
-            <ul className="m-0 flex-1 list-none space-y-2 overflow-y-auto p-3">
+            <ul className="m-0 flex-1 list-none space-y-3 overflow-y-auto p-3">
               {room.chatMessages.length === 0 ? (
                 <li className="opacity-60">No messages yet.</li>
               ) : (
                 room.chatMessages.map((m) => (
-                  <li key={m.id}>
-                    <strong className="text-ekd-light-gold">{m.name}</strong>
+                  <li key={m.id} id={`chat-${m.id}`} className="space-y-1">
+                    <div className="flex items-baseline gap-2">
+                      <strong className="text-ekd-light-gold">{m.name}</strong>
+                      <button
+                        type="button"
+                        className="ms-auto text-xs font-semibold text-ekd-gold hover:underline"
+                        onClick={() => room.startReply(m)}
+                      >
+                        Reply
+                      </button>
+                    </div>
+                    {m.replyTo ? (
+                      <button
+                        type="button"
+                        className="block w-full rounded-md border-s-2 border-ekd-gold bg-ekd-ivory/5 px-2 py-1 text-start text-xs opacity-80"
+                        onClick={() =>
+                          document
+                            .getElementById(`chat-${m.replyTo?.id}`)
+                            ?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+                        }
+                      >
+                        <div className="font-semibold">{m.replyTo.name}</div>
+                        <div className="truncate">{m.replyTo.text}</div>
+                      </button>
+                    ) : null}
                     <div className="text-sm">{m.text}</div>
                   </li>
                 ))
               )}
             </ul>
-            <form
-              className="flex gap-2 border-t border-ekd-ivory/10 p-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void room.sendChat();
-              }}
-            >
-              <input
-                className="min-w-0 flex-1 rounded-md border border-ekd-ivory/20 bg-room-elevated px-3 py-2 text-ekd-ivory"
-                value={room.chatDraft}
-                onChange={(e) => room.setChatDraft(e.target.value)}
-                placeholder="Message everyone"
-                aria-label="Chat message"
-              />
-              <Btn variant="primary" type="submit">
-                Send
-              </Btn>
-            </form>
+            <div className="border-t border-ekd-ivory/10 p-2">
+              {room.chatReplyTo ? (
+                <div className="mb-2 flex items-start gap-2 rounded-md border-s-2 border-ekd-gold bg-ekd-ivory/5 px-2 py-1.5 text-xs">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">Replying to {room.chatReplyTo.name}</div>
+                    <div className="truncate opacity-70">{room.chatReplyTo.text}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-sm opacity-70 hover:opacity-100"
+                    aria-label="Cancel reply"
+                    onClick={() => room.cancelReply()}
+                  >
+                    ×
+                  </button>
+                </div>
+              ) : null}
+              {room.emojiOpen ? (
+                <div className="mb-2 overflow-hidden rounded-md border border-ekd-ivory/15 bg-room-elevated">
+                  <div className="flex gap-1 overflow-x-auto border-b border-ekd-ivory/10 p-1.5">
+                    {EMOJI_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        title={cat.id}
+                        className={`rounded px-1.5 py-1 text-base ${
+                          room.emojiCategory === cat.id ? "bg-ekd-ivory/15" : ""
+                        }`}
+                        onClick={() => room.setEmojiCategory(cat.id)}
+                      >
+                        {cat.icon}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid max-h-40 grid-cols-8 gap-0.5 overflow-y-auto p-1.5">
+                    {(EMOJI_CATEGORIES.find((c) => c.id === room.emojiCategory)?.emojis ?? []).map(
+                      (e) => (
+                        <button
+                          key={`${room.emojiCategory}-${e}`}
+                          type="button"
+                          className="rounded p-1 text-lg hover:bg-ekd-ivory/10"
+                          onClick={() => room.insertEmoji(e)}
+                        >
+                          {e}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </div>
+              ) : null}
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void room.sendChat();
+                }}
+              >
+                <button
+                  type="button"
+                  className={`rounded-md border px-2 text-lg ${
+                    room.emojiOpen
+                      ? "border-ekd-gold bg-ekd-ivory/10"
+                      : "border-ekd-ivory/20 bg-room-elevated"
+                  }`}
+                  aria-label="Emoji picker"
+                  aria-pressed={room.emojiOpen}
+                  onClick={() => room.setEmojiOpen((v) => !v)}
+                >
+                  😀
+                </button>
+                <input
+                  className="min-w-0 flex-1 rounded-md border border-ekd-ivory/20 bg-room-elevated px-3 py-2 text-ekd-ivory"
+                  value={room.chatDraft}
+                  onChange={(e) => room.setChatDraft(e.target.value)}
+                  placeholder={room.chatReplyTo ? "Write a reply…" : "Message everyone"}
+                  aria-label="Chat message"
+                />
+                <Btn variant="primary" type="submit">
+                  Send
+                </Btn>
+              </form>
+            </div>
           </aside>
         ) : null}
       </div>

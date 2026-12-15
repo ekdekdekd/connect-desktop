@@ -7,7 +7,13 @@ import {
   type RemoteTrack,
   type RemoteTrackPublication,
 } from "livekit-client";
-import { decodeWire, encodeWire, type ChatMessage, type RoomWire } from "./protocol";
+import {
+  decodeWire,
+  encodeWire,
+  type ChatMessage,
+  type ChatReplyTo,
+  type RoomWire,
+} from "./protocol";
 
 export type LiveTile = {
   id: string;
@@ -39,6 +45,9 @@ export function useLiveRoom(opts: Options) {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
+  const [chatReplyTo, setChatReplyTo] = useState<ChatReplyTo | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiCategory, setEmojiCategory] = useState<string>("smileys");
   const roomRef = useRef<Room | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideos = useRef(new Map<string, HTMLVideoElement>());
@@ -94,7 +103,13 @@ export function useLiveRoom(opts: Options) {
       if (payload.t === "chat") {
         setChatMessages((prev) => [
           ...prev,
-          { id: payload.id, name: payload.name, text: payload.text, at: payload.at },
+          {
+            id: payload.id,
+            name: payload.name,
+            text: payload.text,
+            at: payload.at,
+            replyTo: payload.replyTo,
+          },
         ]);
         return;
       }
@@ -233,17 +248,45 @@ export function useLiveRoom(opts: Options) {
     refreshTiles();
   }
 
+  function startReply(m: ChatMessage) {
+    setChatReplyTo({
+      id: m.id,
+      name: m.name,
+      text: m.text.length > 120 ? `${m.text.slice(0, 117)}…` : m.text,
+    });
+    setEmojiOpen(false);
+  }
+
+  function cancelReply() {
+    setChatReplyTo(null);
+  }
+
+  function insertEmoji(emoji: string) {
+    setChatDraft((prev) => `${prev}${emoji}`);
+    setEmojiOpen(false);
+  }
+
   async function sendChat() {
     const text = chatDraft.trim();
     if (!text) return;
+    const replyTo = chatReplyTo
+      ? {
+          id: chatReplyTo.id,
+          name: chatReplyTo.name,
+          text: chatReplyTo.text.slice(0, 240),
+        }
+      : undefined;
     const msg: ChatMessage = {
       id: crypto.randomUUID(),
       name: opts.displayName || "You",
       text,
       at: Date.now(),
+      replyTo,
     };
     setChatMessages((prev) => [...prev, msg]);
     setChatDraft("");
+    setChatReplyTo(null);
+    setEmojiOpen(false);
     if (roomRef.current && live) {
       try {
         await roomRef.current.localParticipant.publishData(
@@ -254,6 +297,7 @@ export function useLiveRoom(opts: Options) {
             name: msg.name,
             text: msg.text,
             at: msg.at,
+            ...(replyTo ? { replyTo } : {}),
           }) as Uint8Array<ArrayBuffer>,
           { reliable: true },
         );
@@ -303,6 +347,14 @@ export function useLiveRoom(opts: Options) {
     setChatOpen,
     chatDraft,
     setChatDraft,
+    chatReplyTo,
+    emojiOpen,
+    setEmojiOpen,
+    emojiCategory,
+    setEmojiCategory,
+    startReply,
+    cancelReply,
+    insertEmoji,
     toggleMute,
     toggleCamera,
     toggleHand,
