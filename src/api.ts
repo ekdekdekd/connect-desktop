@@ -41,9 +41,11 @@ export class ApiError extends Error {
 
 const TOKEN_KEY = "ekd_access_token";
 
-/** Local default; production: VITE_EKD_API_BASE=https://connect.ekddigital.com/v1 */
+/** Local default; production builds hit the live API unless VITE_EKD_API_BASE overrides. */
 export function apiBase(): string {
-  return import.meta.env.VITE_EKD_API_BASE || "http://127.0.0.1:8080/v1";
+  if (import.meta.env.VITE_EKD_API_BASE) return import.meta.env.VITE_EKD_API_BASE;
+  if (import.meta.env.PROD) return "https://connect.ekddigital.com/v1";
+  return "http://127.0.0.1:8080/v1";
 }
 
 export function getAccessToken(): string | null {
