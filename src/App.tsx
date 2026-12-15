@@ -238,19 +238,37 @@ export default function App() {
   function openNewMeeting() {
     setError("");
     if (!signedIn) {
-      void startMeeting("generate");
+      void createInstantMeeting("generate");
       return;
     }
     setMeetingIdMode("generate");
     setShowStartDialog(true);
   }
 
-  async function startMeeting(mode: "generate" | "pmi" = meetingIdMode) {
+  function confirmStartMeeting() {
+    if (!signedIn) {
+      setError(t("home.needSignInForChoice"));
+      return;
+    }
+    if (!showStartDialog) {
+      setError(t("home.needMeetingIdChoice"));
+      setShowStartDialog(true);
+      return;
+    }
+    void createInstantMeeting(meetingIdMode);
+  }
+
+  async function createInstantMeeting(mode: "generate" | "pmi") {
+    if (signedIn && !showStartDialog) {
+      setError(t("home.needMeetingIdChoice"));
+      setShowStartDialog(true);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      // Unsigned hosts cannot admit (API requires session) — skip lobby.
-      const mt = await api.createMeeting("Instant meeting", signedIn, undefined, {
+      // Lobby/waiting room defaults off; hosts can enable it in-room.
+      const mt = await api.createMeeting("Instant meeting", false, undefined, {
         meetingIdMode: mode,
       });
       setJoin({ meetingId: mt.id, displayName: "Host", participantId: "" });
@@ -840,7 +858,7 @@ export default function App() {
                   <Btn
                     variant="primary"
                     disabled={busy || (meetingIdMode === "pmi" && !pmiDisplay)}
-                    onClick={() => void startMeeting()}
+                    onClick={confirmStartMeeting}
                   >
                     {busy ? t("home.creating") : t("home.startMeeting")}
                   </Btn>

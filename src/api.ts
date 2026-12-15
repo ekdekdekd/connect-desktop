@@ -103,7 +103,7 @@ export const api = {
   },
   createMeeting(
     title: string,
-    lobbyEnabled = true,
+    lobbyEnabled = false,
     passcode?: string,
     opts?: { usePmi?: boolean; meetingIdMode?: "generate" | "pmi" },
   ) {
@@ -131,6 +131,7 @@ export const api = {
     return request<{
       state: string;
       waiting_count: number;
+      waiting?: { id: string; display_name: string; joined_at?: string }[];
       room_token?: string;
       media?: MediaInfo;
       is_host?: boolean;

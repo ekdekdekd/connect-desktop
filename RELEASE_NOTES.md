@@ -1,5 +1,11 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.3
+
+- Windows NSIS installer and app icons use the EKD Connect logo (no generic NSIS icon).
+- New Meeting dialog: Generate Automatically vs Personal Meeting ID (signed-in).
+- Lobby/waiting room defaults off for new instant meetings.
+
 ## macOS first open (unsigned / expired Apple cert)
 
 Until Apple Developer ID + notarization are renewed, macOS may say the app is
@@ -29,7 +35,7 @@ This path is **not** notarized. Paid Apple signing will replace it.
 
 ## Windows / Linux
 
-Use the installers from GitHub Releases. Windows may show SmartScreen **More info → Run anyway** until Authenticode signing is enabled.
+Use the installers from GitHub Releases. Windows may show SmartScreen **More info → Run anyway** until Authenticode signing is enabled. After install, the taskbar/Start Menu icon should show the EKD Connect mark.
 
 ## Updates
 

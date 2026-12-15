@@ -44,6 +44,8 @@ const en = {
   "home.newMeetingDialogLead": "Choose a new meeting ID or start with your Personal Meeting ID.",
   "home.startMeeting": "Start",
   "home.cancel": "Cancel",
+  "home.needMeetingIdChoice": "Choose Generate Automatically or Personal Meeting ID before starting.",
+  "home.needSignInForChoice": "Sign in to choose a meeting ID mode.",
   "home.join": "Join",
   "schedule.meetingId": "Meeting ID",
   "schedule.generateAuto": "Generate Automatically",
