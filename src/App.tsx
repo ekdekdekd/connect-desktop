@@ -554,7 +554,7 @@ export default function App() {
                 Desktop notifications (MTG-327)
               </label>
               <p className="m-0 text-sm text-ekd-charcoal/65">
-                MSC-033 proof checklist lives in ekd-connect-web/docs/proofs/msc-033-tauri.md
+                MSC-033 proof checklist lives in connect-web/docs/proofs/msc-033-tauri.md
               </p>
               <Btn onClick={() => go("home")}>Done</Btn>
             </Panel>

@@ -4,9 +4,9 @@
 
 | Repo | URL | Stack |
 | --- | --- | --- |
-| Web+API | https://github.com/fomfun00/ekd-connect-web | **SvelteKit + Tailwind + Go** (Next.js forbidden) |
-| Desktop | https://github.com/fomfun00/ekd-connect-desktop | Tauri 2 + React + Tailwind |
-| Mobile | https://github.com/fomfun00/ekd-connect-mobile | Flutter |
+| Web+API | https://github.com/fomfun00/connect-web | **SvelteKit + Tailwind + Go** (Next.js forbidden) |
+| Desktop | https://github.com/fomfun00/connect-desktop | Tauri 2 + React + Tailwind |
+| Mobile | https://github.com/fomfun00/connect-mobile | Flutter |
 
 ## Done
 

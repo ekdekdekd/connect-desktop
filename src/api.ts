@@ -1,4 +1,4 @@
-/** Keep aligned with ekd-connect-web clients/typescript (MTG-370). */
+/** Keep aligned with connect-web clients/typescript (MTG-370). */
 
 export type Meeting = {
   id: string;
