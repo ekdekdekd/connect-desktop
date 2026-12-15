@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Screen } from "./navigation";
 import {
@@ -12,6 +13,7 @@ import {
   type JoinContext,
   type Meeting,
 } from "./api";
+import { parseAuthDeepLink } from "./authDeepLink";
 import {
   getLocale,
   initLocale,
@@ -151,6 +153,37 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const applyAuthUrls = (urls: string[]) => {
+      for (const raw of urls) {
+        const token = parseAuthDeepLink(raw);
+        if (!token) continue;
+        setAccessToken(token);
+        setSignedIn(true);
+        setError("");
+        go("home");
+        return;
+      }
+    };
+    let unlisten: (() => void) | undefined;
+    void (async () => {
+      try {
+        const start = await getCurrent();
+        if (start?.length) applyAuthUrls(start);
+      } catch {
+        /* deep-link plugin unavailable in plain browser preview */
+      }
+      try {
+        unlisten = await onOpenUrl((urls) => applyAuthUrls(urls));
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!signedIn || !getAccessToken()) {
       setMeetings([]);
       setPmiDisplay("");
@@ -219,9 +252,10 @@ export default function App() {
   async function googleSignIn() {
     setError("");
     try {
-      await openUrl(`${apiBase()}/auth/google`);
+      // client=desktop → API cookie → web callback redirects to ekd-connect://
+      await openUrl(`${apiBase()}/auth/google?client=desktop`);
     } catch {
-      setError("Could not open the browser for Google sign-in.");
+      setError(t("auth.googleOpenFailed"));
     }
   }
 

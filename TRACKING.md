@@ -13,6 +13,7 @@ See parent `../TRACKING.md`.
 - Join parses canonical `/j/{meetingId}?pwd=` PMI links; personal-room + claim-host API helpers
 - **In-app auto-update (AndVPN parity):** `tauri-plugin-updater` + `tauri-plugin-process`; silent launch/periodic/resume checks; Settings → Check for updates; download + restart card; release workflow publishes `latest.json` + `.sig` (see `docs/signing.md`)
 - **LiveKit room parity:** `livekit-client` + `src/room/{useLiveRoom,RoomView,protocol}` — mute/camera/hand/chat/remote tiles when API `media.mode=live`
+- **Google desktop OAuth return (v0.1.4):** `ekd-connect://` deep-link + single-instance; start `GET /v1/auth/google?client=desktop`; web `/auth/callback?client=desktop` opens the app with the bearer token
 
 ## Meeting capability matrix
 
