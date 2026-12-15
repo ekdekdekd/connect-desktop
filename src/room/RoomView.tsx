@@ -117,11 +117,13 @@ export function RoomView({
       </div>
 
       <div
-        className={`relative grid min-h-0 overflow-hidden ${
-          sidebarOpen ? "md:grid-cols-[minmax(0,1fr)_minmax(240px,20rem)]" : "grid-cols-1"
+        className={`relative isolate grid min-h-0 overflow-hidden ${
+          sidebarOpen
+            ? "grid-cols-[minmax(0,1fr)_minmax(240px,min(20rem,100%))] max-[900px]:grid-cols-1 max-[900px]:grid-rows-[minmax(0,1fr)_minmax(12rem,42%)]"
+            : "grid-cols-1"
         }`}
       >
-        <div className="min-h-0 overflow-auto p-4">
+        <div className="relative z-0 min-h-0 overflow-auto p-4">
           {room.mediaPending ? (
             <div
               className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100"
@@ -170,7 +172,7 @@ export function RoomView({
 
         {panel === "people" ? (
           <aside
-            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
+            className="relative z-30 flex min-h-0 flex-col overflow-hidden border-s border-ekd-ivory/10 bg-room-surface max-[900px]:max-h-[42dvh] max-[900px]:border-s-0 max-[900px]:border-t"
             aria-label="Participants"
           >
             <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">
@@ -268,7 +270,7 @@ export function RoomView({
 
         {panel === "chat" ? (
           <aside
-            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
+            className="relative z-30 flex min-h-0 flex-col overflow-hidden border-s border-ekd-ivory/10 bg-room-surface max-[900px]:max-h-[42dvh] max-[900px]:border-s-0 max-[900px]:border-t"
             aria-label="Chat"
           >
             <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">

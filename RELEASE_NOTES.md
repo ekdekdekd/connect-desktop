@@ -1,5 +1,9 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.7
+
+- Room Participants/Chat side panel stays visible (overflow/z-index); narrow windows reserve a bottom panel strip like web.
+
 ## v0.1.6
 
 - App and NSIS installer icons use the teal/gold EKD mark (replaces the legacy 3-person swoosh from 0.1.3–0.1.5).
