@@ -2,6 +2,8 @@
 
 Desktop app for [EKD Connect](https://connect.ekddigital.com) — same meetings as web and mobile.
 
+Production API: `https://connect.ekddigital.com/v1` (release builds). Dev default: `http://127.0.0.1:8080/v1`.
+
 ## Screenshots
 
 ![Home](docs/screenshots/desktop-home.png)
@@ -13,17 +15,22 @@ Desktop app for [EKD Connect](https://connect.ekddigital.com) — same meetings 
 
 ## Run
 
-Start the Connect server from `connect-web` (UI + `/v1` on `:8080`), then:
-
 ```bash
 npm install
-npm run dev          # UI only
-npm run tauri dev    # Full desktop shell
+npm run tauri dev    # Full desktop shell (recommended)
+npm run dev          # UI only in browser
 ```
 
-Optional: `VITE_EKD_API_BASE=http://127.0.0.1:8080/v1`  
-Production API base: `https://connect.ekddigital.com/v1`
+Optional override: `VITE_EKD_API_BASE=https://connect.ekddigital.com/v1`
+
+Release build (Windows installer under `src-tauri/target/release/bundle/`):
+
+```bash
+npm run tauri build
+```
 
 ## Identity
 
 `ekdekdekd/connect-desktop` · always `gsu ekdekdekd` before commit/push.
+
+Releases: https://github.com/ekdekdekd/connect-desktop/releases

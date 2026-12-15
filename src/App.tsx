@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type { Screen } from "./navigation";
 import { SCREEN_LABELS } from "./navigation";
 import {
   api,
+  apiBase,
   ApiError,
   getAccessToken,
   parseMeetingId,
@@ -11,7 +13,7 @@ import {
   type Meeting,
 } from "./api";
 
-const NAV: Screen[] = ["home", "join", "schedule", "auth", "settings"];
+const NAV: Screen[] = ["home", "join", "schedule", "settings"];
 
 function Btn({
   children,
@@ -37,7 +39,7 @@ function Btn({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center justify-center rounded-[10px] px-4 py-2.5 font-semibold transition hover:-translate-y-px ${styles} ${className}`}
+      className={`inline-flex items-center justify-center rounded-[10px] px-4 py-2.5 font-semibold transition hover:-translate-y-px disabled:opacity-60 ${styles} ${className}`}
       {...rest}
     >
       {children}
@@ -45,9 +47,11 @@ function Btn({
   );
 }
 
-function Panel({ children }: { children: ReactNode }) {
+function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section className="grid max-w-xl gap-3 rounded-[10px] border border-ekd-brown/10 bg-white/70 p-6">
+    <section
+      className={`grid max-w-xl gap-3 rounded-[10px] border border-ekd-brown/10 bg-white/70 p-6 ${className}`}
+    >
       {children}
     </section>
   );
@@ -73,6 +77,19 @@ function Field({
 const inputClass =
   "rounded-md border border-ekd-brown/20 bg-white px-3 py-2.5 font-normal";
 
+function BrandMark({ size = 44 }: { size?: number }) {
+  return (
+    <img
+      src="/ekd-connect.png"
+      alt=""
+      width={size}
+      height={size}
+      className="shrink-0 rounded-md bg-white/95 object-contain p-0.5"
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
   const [muted, setMuted] = useState(true);
@@ -80,7 +97,7 @@ export default function App() {
   const [hand, setHand] = useState(false);
   const [recording, setRecording] = useState(false);
   const [join, setJoin] = useState<JoinContext | null>(null);
-  const [meetingInput, setMeetingInput] = useState("mtg_demo");
+  const [meetingInput, setMeetingInput] = useState("");
   const [passcode, setPasscode] = useState("");
   const [displayName, setDisplayName] = useState("Guest");
   const [email, setEmail] = useState("");
@@ -99,9 +116,9 @@ export default function App() {
   useEffect(() => {
     void api
       .listMeetings()
-      .then((r) => setMeetings(r.items))
+      .then((r) => setMeetings(r.items.filter((m) => m.status !== "ended").slice(0, 8)))
       .catch(() => setMeetings([]));
-  }, [screen]);
+  }, [screen, signedIn]);
 
   useEffect(() => {
     if (screen !== "lobby" || !join?.meetingId || !join.participantId) return;
@@ -150,6 +167,25 @@ export default function App() {
     }
   }
 
+  async function googleSignIn() {
+    setError("");
+    try {
+      await openUrl(`${apiBase()}/auth/google`);
+    } catch {
+      setError("Could not open the browser for Google sign-in.");
+    }
+  }
+
+  async function signOut() {
+    try {
+      await api.deleteSession();
+    } catch {
+      /* ignore */
+    }
+    setAccessToken(null);
+    setSignedIn(false);
+  }
+
   async function newMeeting() {
     setBusy(true);
     setError("");
@@ -170,6 +206,10 @@ export default function App() {
     setError("");
     try {
       const meetingId = join?.meetingId || parseMeetingId(meetingInput);
+      if (!meetingId) {
+        setError("Enter a meeting link or ID.");
+        return;
+      }
       const res = await api.joinMeeting(meetingId, displayName, passcode || undefined);
       const next: JoinContext = {
         meetingId,
@@ -184,7 +224,11 @@ export default function App() {
       setJoin(next);
       go(res.state === "admitted" ? "room" : "lobby");
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Could not join. Check the meeting link and try again.");
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : "Could not join. Check the meeting link and try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -206,40 +250,63 @@ export default function App() {
   return (
     <div className={immersive ? undefined : "flex min-h-screen flex-col"}>
       {!immersive ? (
-        <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-ekd-brown/10 bg-ekd-ivory/90 px-6 py-4 backdrop-blur">
-          <button
-            type="button"
-            className="flex flex-col gap-0.5 bg-transparent text-left"
-            onClick={() => go("home")}
-          >
-            <span className="font-display text-[1.35rem] font-semibold tracking-tight text-ekd-brown">
-              EKD Connect
-            </span>
-            <span className="text-[0.78rem] text-ekd-charcoal/70">
-              Where everyone has a place.
-            </span>
-          </button>
-          <nav className="flex flex-wrap gap-2" aria-label="Primary">
-            {NAV.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={`rounded-full px-3 py-1.5 text-ekd-navy ${
-                  screen === id ? "bg-ekd-navy/10 font-semibold" : ""
-                }`}
-                aria-current={screen === id ? "page" : undefined}
-                onClick={() => go(id)}
-              >
-                {SCREEN_LABELS[id]}
-              </button>
-            ))}
-          </nav>
+        <header className="sticky top-0 z-10 border-b border-white/10 bg-ekd-navy text-[#f0f3fa] shadow-[0_8px_32px_-12px_rgba(15,31,61,0.85)]">
+          <div className="mx-auto flex max-w-[1100px] items-center justify-between gap-4 px-5 py-3.5">
+            <button
+              type="button"
+              className="flex min-w-0 items-center gap-3 bg-transparent text-left text-inherit"
+              onClick={() => go("home")}
+            >
+              <BrandMark />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-display text-[1.25rem] font-semibold tracking-tight text-white">
+                  EKD Connect
+                </span>
+                <span className="hidden truncate text-[0.75rem] text-white/65 sm:block">
+                  Where everyone has a place.
+                </span>
+              </span>
+            </button>
+            <nav className="flex flex-wrap items-center gap-0.5" aria-label="Primary">
+              {NAV.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`rounded-md px-3 py-1.5 text-sm font-semibold text-white/88 transition hover:bg-white/10 ${
+                    screen === id ? "bg-white/14 text-white" : ""
+                  }`}
+                  aria-current={screen === id ? "page" : undefined}
+                  onClick={() => go(id)}
+                >
+                  {SCREEN_LABELS[id]}
+                </button>
+              ))}
+              {signedIn ? (
+                <Btn
+                  variant="ghost"
+                  className="ml-2 !px-3 !py-1.5 text-sm"
+                  onClick={() => void signOut()}
+                >
+                  Sign out
+                </Btn>
+              ) : (
+                <Btn
+                  variant="primary"
+                  className="ml-2 !px-3 !py-1.5 text-sm"
+                  onClick={() => go("auth")}
+                >
+                  Sign in
+                </Btn>
+              )}
+            </nav>
+          </div>
         </header>
       ) : null}
 
       {immersive ? (
         <div className="grid min-h-screen grid-rows-[auto_1fr_auto] bg-room-bg text-ekd-ivory">
           <div className="flex flex-wrap items-center gap-3 border-b border-ekd-ivory/10 bg-room-surface px-5 py-3">
+            <BrandMark size={32} />
             <strong>EKD Connect</strong>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-room-elevated px-2.5 py-1 text-sm">
               <span className="size-2 rounded-full bg-ekd-light-gold" aria-hidden />
@@ -309,7 +376,7 @@ export default function App() {
         </div>
       ) : (
         <main className="mx-auto w-full max-w-[1100px] flex-1 px-5 py-8 pb-12">
-          {error ? (
+          {error && screen !== "home" && screen !== "auth" ? (
             <p className="mb-4 text-sm text-ekd-maroon" role="alert">
               {error}
             </p>
@@ -317,80 +384,159 @@ export default function App() {
 
           {screen === "home" ? (
             <>
-              <h1 className="font-display mb-3 text-[clamp(2.4rem,5vw,3.4rem)] leading-none tracking-tight text-ekd-brown">
-                EKD Connect
-              </h1>
-              <p className="mb-8 max-w-xl text-lg text-ekd-charcoal/80">
-                Where everyone has a place. Start instantly, join with a link, or schedule —
-                same meeting on desktop, web, or phone.
-              </p>
-              <div className="mb-8 flex flex-wrap gap-3">
-                <Btn variant="primary" disabled={busy} onClick={() => void newMeeting()}>
-                  {busy ? "Creating…" : "New meeting"}
-                </Btn>
-                <Btn onClick={() => go("join")}>Join</Btn>
-                <Btn onClick={() => go("schedule")}>Schedule</Btn>
-                {signedIn ? (
-                  <Btn
-                    onClick={() => {
-                      void api.deleteSession().catch(() => undefined);
-                      setAccessToken(null);
-                      setSignedIn(false);
-                    }}
+              <section
+                className="mb-10 grid items-center gap-10 rounded-[14px] bg-ekd-navy px-8 py-12 text-white lg:grid-cols-2"
+                aria-labelledby="home-brand"
+              >
+                <div className="max-w-xl">
+                  <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-ekd-light-gold">
+                    Where everyone has a place
+                  </p>
+                  <h1
+                    id="home-brand"
+                    className="font-display mb-5 text-[clamp(2.6rem,5vw,3.8rem)] leading-[0.92] tracking-tight"
                   >
-                    Sign out
-                  </Btn>
-                ) : (
-                  <Btn onClick={() => go("auth")}>Sign in</Btn>
-                )}
-              </div>
-              <div className="rounded-[10px] border border-ekd-brown/10 bg-white/70 p-6">
-                <h2 className="font-display mb-3 text-[1.35rem] text-ekd-brown">Upcoming</h2>
-                <ul className="m-0 grid list-none gap-3 p-0">
-                  {(meetings.length
-                    ? meetings
-                    : [{ id: "mtg_demo", title: "Sunday leadership huddle", status: "demo" }]
-                  ).map((m) => (
-                    <li
-                      key={m.id}
-                      className="flex items-center justify-between gap-4 border-b border-ekd-brown/8 py-3 last:border-0"
-                    >
-                      <div>
-                        <strong>{m.title}</strong>
-                        <div className="text-ekd-charcoal/65">
-                          {m.status} · {m.id}
-                        </div>
-                      </div>
-                      <Btn
-                        onClick={() => {
-                          setJoin({
-                            meetingId: m.id,
-                            displayName: "Guest",
-                            participantId: "",
-                          });
-                          go("prejoin");
-                        }}
-                      >
-                        Open
+                    <span className="text-ekd-gold">EKD</span> Connect
+                  </h1>
+                  <p className="mb-8 max-w-lg text-lg leading-relaxed text-white/78">
+                    Guests join without an account. Hosts control lobby, stage, and recording
+                    notices — same meeting on desktop, web, or phone.
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    <Btn variant="primary" disabled={busy} onClick={() => void newMeeting()}>
+                      {busy ? "Creating…" : "New meeting"}
+                    </Btn>
+                    <Btn variant="ghost" onClick={() => go("join")}>
+                      Join
+                    </Btn>
+                    <Btn variant="ghost" onClick={() => go("schedule")}>
+                      Schedule
+                    </Btn>
+                    {signedIn ? (
+                      <Btn variant="ghost" onClick={() => void signOut()}>
+                        Sign out
                       </Btn>
-                    </li>
-                  ))}
-                </ul>
+                    ) : (
+                      <Btn variant="ghost" onClick={() => go("auth")}>
+                        Sign in
+                      </Btn>
+                    )}
+                  </div>
+                  {error ? (
+                    <p className="mt-4 text-sm text-ekd-light-gold" role="alert">
+                      {error}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="relative hidden min-h-[220px] items-center justify-center lg:flex">
+                  <div
+                    className="absolute inset-[8%] rounded-full bg-[radial-gradient(circle,rgba(200,160,97,0.28),transparent_68%)] blur-2xl"
+                    aria-hidden
+                  />
+                  <img
+                    src="/ekd-connect.png"
+                    alt="EKD Connect"
+                    width={360}
+                    height={360}
+                    className="relative z-[1] h-auto w-[min(100%,360px)] drop-shadow-[0_28px_70px_rgba(0,0,0,0.5)]"
+                  />
+                </div>
+              </section>
+
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,0.9fr)]">
+                <section className="rounded-[10px] border border-ekd-brown/10 bg-white/70 p-6">
+                  <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h2 className="font-display m-0 text-[1.45rem] text-ekd-brown">
+                        Upcoming meetings
+                      </h2>
+                      <p className="m-0 mt-1 text-sm text-ekd-charcoal/65">
+                        Open a room or schedule the next gathering.
+                      </p>
+                    </div>
+                    <Btn className="text-sm" onClick={() => go("schedule")}>
+                      Schedule
+                    </Btn>
+                  </div>
+                  {meetings.length === 0 ? (
+                    <p className="m-0 text-ekd-charcoal/65">
+                      No meetings listed yet. Start one from the hero above.
+                    </p>
+                  ) : (
+                    <ul className="m-0 grid list-none gap-0 p-0">
+                      {meetings.map((m) => (
+                        <li
+                          key={m.id}
+                          className="flex items-center justify-between gap-4 border-b border-ekd-brown/8 py-3 last:border-0"
+                        >
+                          <div className="min-w-0">
+                            <strong className="block truncate">{m.title}</strong>
+                            <div className="text-sm text-ekd-charcoal/65">
+                              {m.status} · {m.id}
+                            </div>
+                          </div>
+                          <Btn
+                            className="shrink-0 text-sm"
+                            onClick={() => {
+                              setJoin({
+                                meetingId: m.id,
+                                displayName: "Guest",
+                                participantId: "",
+                              });
+                              go("prejoin");
+                            }}
+                          >
+                            Open
+                          </Btn>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                <aside className="grid gap-4">
+                  <button
+                    type="button"
+                    className="rounded-[10px] border border-ekd-brown/10 bg-white/70 p-5 text-left transition hover:border-ekd-gold/40"
+                    onClick={() => go("join")}
+                  >
+                    <h3 className="font-display m-0 text-lg text-ekd-brown">Join by link</h3>
+                    <p className="m-0 mt-2 text-sm text-ekd-charcoal/65">
+                      Paste a meeting link or ID — no account required for guests.
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-[10px] border border-ekd-brown/10 bg-white/70 p-5 text-left transition hover:border-ekd-gold/40"
+                    onClick={() => go("settings")}
+                  >
+                    <h3 className="font-display m-0 text-lg text-ekd-brown">Preferences</h3>
+                    <p className="m-0 mt-2 text-sm text-ekd-charcoal/65">
+                      Audio preferences and account settings for your sessions.
+                    </p>
+                  </button>
+                </aside>
               </div>
             </>
           ) : null}
 
           {screen === "auth" ? (
-            <Panel>
+            <Panel className="mx-auto mt-4 max-w-[420px]">
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Sign in</h1>
               <p className="m-0 text-ekd-charcoal/65">
-                Guests can join by link without an account. Sign in to host and manage meetings.
+                Guests can join by link without an account. Sign in to host, schedule, and manage
+                meetings.
               </p>
+              <Btn className="w-full" onClick={() => void googleSignIn()}>
+                Continue with Google
+              </Btn>
+              <p className="m-0 text-center text-xs text-ekd-charcoal/55">or email</p>
               <Field id="email" label="Email">
                 <input
                   id="email"
                   className={inputClass}
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -400,63 +546,102 @@ export default function App() {
                   id="password"
                   className={inputClass}
                   type="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </Field>
+              <Field id="display" label="Display name (optional)">
+                <input
+                  id="display"
+                  className={inputClass}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                />
+              </Field>
+              {error ? (
+                <p className="m-0 text-sm text-ekd-maroon" role="alert">
+                  {error}
+                </p>
+              ) : null}
               <Btn
                 variant="primary"
+                className="w-full"
                 disabled={busy || !email || !password}
                 onClick={() => void signIn()}
               >
                 {busy ? "Signing in…" : "Sign in"}
               </Btn>
+              <Btn className="w-full" onClick={() => go("join")}>
+                Join as guest
+              </Btn>
             </Panel>
           ) : null}
 
           {screen === "join" ? (
-            <Panel>
-              <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Join a meeting</h1>
-              <Field id="link" label="Meeting link or ID">
-                <input
-                  id="link"
-                  className={inputClass}
-                  value={meetingInput}
-                  onChange={(e) => setMeetingInput(e.target.value)}
-                />
-              </Field>
-              <Field id="pass" label="Passcode (optional)">
-                <input
-                  id="pass"
-                  className={inputClass}
-                  type="password"
-                  value={passcode}
-                  onChange={(e) => setPasscode(e.target.value)}
-                />
-              </Field>
-              <div className="flex flex-wrap gap-3">
-                <Btn
-                  variant="primary"
-                  onClick={() => {
-                    setJoin({
-                      meetingId: parseMeetingId(meetingInput),
-                      displayName: "Guest",
-                      participantId: "",
-                      passcode: passcode || undefined,
-                    });
-                    go("prejoin");
-                  }}
-                >
-                  Continue to pre-join
-                </Btn>
-                <Btn onClick={() => go("home")}>Cancel</Btn>
+            <div className="grid items-start gap-10 lg:grid-cols-2">
+              <div>
+                <h1 className="font-display m-0 text-[clamp(2rem,4vw,2.75rem)] text-ekd-brown">
+                  Join a meeting
+                </h1>
+                <p className="m-0 mt-3 max-w-md text-lg text-ekd-charcoal/65">
+                  Paste a meeting link or ID. Guests do not need an account.
+                </p>
               </div>
-            </Panel>
+              <Panel className="max-w-none">
+                <Field id="link" label="Meeting link or ID">
+                  <input
+                    id="link"
+                    className={inputClass}
+                    value={meetingInput}
+                    onChange={(e) => setMeetingInput(e.target.value)}
+                    placeholder="https://connect.ekddigital.com/… or meeting ID"
+                  />
+                </Field>
+                <Field id="pass" label="Passcode (optional)">
+                  <input
+                    id="pass"
+                    className={inputClass}
+                    type="password"
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value)}
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-3">
+                  <Btn
+                    variant="primary"
+                    disabled={!meetingInput.trim()}
+                    onClick={() => {
+                      const meetingId = parseMeetingId(meetingInput);
+                      if (!meetingId) {
+                        setError("Enter a meeting link or ID.");
+                        return;
+                      }
+                      setJoin({
+                        meetingId,
+                        displayName: "Guest",
+                        participantId: "",
+                        passcode: passcode || undefined,
+                      });
+                      go("prejoin");
+                    }}
+                  >
+                    Continue to pre-join
+                  </Btn>
+                  <Btn onClick={() => go("home")}>Cancel</Btn>
+                </div>
+              </Panel>
+            </div>
           ) : null}
 
           {screen === "schedule" ? (
             <Panel>
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Schedule</h1>
+              <p className="m-0 text-ekd-charcoal/65">
+                {signedIn
+                  ? "Set a title and start time. Saving creates a meeting you can share."
+                  : "Sign in to save a scheduled meeting."}
+              </p>
               <Field id="title" label="Title">
                 <input id="title" className={inputClass} defaultValue="Team meeting" />
               </Field>
@@ -464,8 +649,17 @@ export default function App() {
                 <input id="when" className={inputClass} type="datetime-local" />
               </Field>
               <div className="flex flex-wrap gap-3">
-                <Btn variant="primary" onClick={() => go("home")}>
-                  Save draft (stub)
+                <Btn
+                  variant="primary"
+                  onClick={() => {
+                    if (!signedIn) {
+                      go("auth");
+                      return;
+                    }
+                    go("home");
+                  }}
+                >
+                  {signedIn ? "Save draft (stub)" : "Sign in to schedule"}
                 </Btn>
                 <Btn onClick={() => go("home")}>Cancel</Btn>
               </div>
@@ -476,7 +670,7 @@ export default function App() {
             <Panel>
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Pre-join check</h1>
               <p className="m-0 text-sm text-ekd-charcoal/65">
-                Meeting: {join?.meetingId ?? parseMeetingId(meetingInput)}
+                Meeting: {join?.meetingId || parseMeetingId(meetingInput) || "—"}
               </p>
               <div className="grid aspect-video place-items-center rounded-[10px] bg-room-elevated text-ekd-ivory">
                 Camera preview (stub)
@@ -542,12 +736,15 @@ export default function App() {
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Settings</h1>
               <label className="flex items-center gap-2">
                 <input type="checkbox" defaultChecked />
-                Prefer original sound for music / worship
+                Prefer original sound (less processing)
               </label>
               <label className="flex items-center gap-2">
                 <input type="checkbox" />
                 Desktop notifications
               </label>
+              <p className="m-0 text-sm text-ekd-charcoal/55">
+                API: {apiBase()}
+              </p>
               <Btn onClick={() => go("home")}>Done</Btn>
             </Panel>
           ) : null}

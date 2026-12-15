@@ -130,7 +130,7 @@ export const api = {
 
 export function parseMeetingId(input: string): string {
   const trimmed = input.trim();
-  if (!trimmed) return "mtg_demo";
+  if (!trimmed) return "";
   try {
     const u = new URL(trimmed);
     const q = u.searchParams.get("meeting");
