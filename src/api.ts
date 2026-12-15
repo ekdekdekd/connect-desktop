@@ -156,6 +156,15 @@ export const api = {
       { host_key: hostKey },
     );
   },
+  roomToken(meetingId: string, participantId: string) {
+    return request<{
+      room_token: string;
+      media: MediaInfo;
+      livekit_mode: string;
+    }>("POST", `/meetings/${encodeURIComponent(meetingId)}/room-token`, {
+      participant_id: participantId,
+    });
+  },
 };
 
 export function parseMeetingId(input: string): string {

@@ -1,19 +1,28 @@
-import { useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import type { JoinContext } from "../api";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ButtonHTMLAttributes,
+  type MouseEventHandler,
+  type ReactNode,
+} from "react";
+import { api, type JoinContext } from "../api";
 import { EMOJI_CATEGORIES } from "./emoji";
 import { useLiveRoom } from "./useLiveRoom";
 
-type SidePanel = "none" | "people" | "chat";
+type SidePanel = "none" | "people" | "chat" | "host" | "info";
 
 function Btn({
   children,
   onClick,
   variant = "ghost",
+  className = "",
   ...rest
 }: {
   children: ReactNode;
-  onClick?: () => void;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
   variant?: "ghost" | "danger" | "primary";
+  className?: string;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const styles =
     variant === "danger"
@@ -25,7 +34,7 @@ function Btn({
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center justify-center rounded-[10px] px-4 py-2.5 font-semibold transition hover:-translate-y-px disabled:opacity-60 ${styles}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-2.5 text-sm font-semibold transition hover:-translate-y-px disabled:opacity-60 ${styles} ${className}`}
       {...rest}
     >
       {children}
@@ -47,6 +56,14 @@ function initials(label: string): string {
   return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
 }
 
+function formatTime(at: number): string {
+  try {
+    return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
 export function RoomView({
   join,
   onLeave,
@@ -55,6 +72,7 @@ export function RoomView({
   onLeave: () => void;
 }) {
   const room = useLiveRoom({
+    meetingId: join.meetingId,
     mediaMode: join.mediaMode,
     mediaUrl: join.mediaUrl,
     roomToken: join.roomToken,
@@ -65,6 +83,15 @@ export function RoomView({
   const [participantQuery, setParticipantQuery] = useState("");
   const [inviteCopied, setInviteCopied] = useState(false);
   const [muteAllHint, setMuteAllHint] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [claimKey, setClaimKey] = useState("");
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [claimHint, setClaimHint] = useState<string | null>(null);
+  const [lobbyEnabled, setLobbyEnabled] = useState(false);
+  const [lockMeeting, setLockMeeting] = useState(false);
+  const [allowUnmute, setAllowUnmute] = useState(true);
+  const [allowVideo, setAllowVideo] = useState(true);
+  const [allowChat, setAllowChat] = useState(true);
 
   const filteredPeople = useMemo(() => {
     const q = participantQuery.trim().toLowerCase();
@@ -72,9 +99,16 @@ export function RoomView({
     return room.tiles.filter((t) => t.label.toLowerCase().includes(q));
   }, [participantQuery, room.tiles]);
 
+  useEffect(() => {
+    const onDoc = () => setMoreOpen(false);
+    document.addEventListener("click", onDoc);
+    return () => document.removeEventListener("click", onDoc);
+  }, []);
+
   function togglePanel(next: Exclude<SidePanel, "none">) {
     setPanel((prev) => (prev === next ? "none" : next));
     setMuteAllHint(null);
+    setMoreOpen(false);
   }
 
   async function copyInvite() {
@@ -93,6 +127,20 @@ export function RoomView({
     window.setTimeout(() => setMuteAllHint(null), 3500);
   }
 
+  async function submitClaimHost() {
+    if (!claimKey.trim()) return;
+    setClaimBusy(true);
+    setClaimHint(null);
+    try {
+      await api.claimHost(join.meetingId, claimKey.trim());
+      setClaimHint("Host claimed — rejoin to refresh host tools.");
+    } catch (e) {
+      setClaimHint(e instanceof Error ? e.message : "Could not claim host.");
+    } finally {
+      setClaimBusy(false);
+    }
+  }
+
   const sidebarOpen = panel !== "none";
 
   return (
@@ -106,31 +154,30 @@ export function RoomView({
           className="shrink-0 rounded-md bg-white/95 object-contain p-0.5"
         />
         <strong>EKD Connect</strong>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-room-elevated px-2.5 py-1 text-sm">
+        <span className="inline-flex max-w-[min(100%,28rem)] items-center gap-1.5 rounded-full bg-room-elevated px-2.5 py-1 text-sm">
           <span
-            className={`size-2 rounded-full ${room.live ? "bg-ekd-light-gold" : "bg-ekd-maroon/80"}`}
+            className={`size-2 shrink-0 rounded-full ${room.live ? "bg-ekd-light-gold" : "bg-ekd-maroon/80"}`}
             aria-hidden
           />
-          {room.status}
+          <span className="truncate">{room.status}</span>
         </span>
         <span className="ml-auto opacity-75">{join.meetingId}</span>
       </div>
 
       <div
-        className={`relative isolate grid min-h-0 overflow-hidden ${
-          sidebarOpen
-            ? "grid-cols-[minmax(0,1fr)_minmax(240px,min(20rem,100%))] max-[900px]:grid-cols-1 max-[900px]:grid-rows-[minmax(0,1fr)_minmax(12rem,42%)]"
-            : "grid-cols-1"
+        className={`relative grid min-h-0 overflow-hidden ${
+          sidebarOpen ? "md:grid-cols-[minmax(0,1fr)_minmax(260px,22rem)]" : "grid-cols-1"
         }`}
       >
-        <div className="relative z-0 min-h-0 overflow-auto p-4">
+        <div className="min-h-0 overflow-auto p-4">
           {room.mediaPending ? (
             <div
               className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100"
               role="status"
             >
-              Could not connect to media. Local preview and controls remain available — leave and
-              rejoin to retry.
+              {room.status.startsWith("Could not") || room.status.startsWith("WebRTC") || room.status.startsWith("Media auth")
+                ? room.status
+                : "Could not connect to media. Local preview and controls remain available — leave and rejoin to retry."}
             </div>
           ) : null}
           <div className="grid content-start gap-3 sm:grid-cols-2">
@@ -156,8 +203,13 @@ export function RoomView({
                   />
                 )}
                 {tile.cameraOff ? (
-                  <div className="grid h-full place-items-center text-lg font-semibold opacity-80">
-                    {tile.label}
+                  <div className="grid h-full place-items-center">
+                    <span
+                      className="grid size-16 place-items-center rounded-full text-lg font-bold text-white"
+                      style={{ background: avatarColor(tile.label) }}
+                    >
+                      {initials(tile.label)}
+                    </span>
                   </div>
                 ) : null}
                 <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/45 px-3 py-1.5 text-sm">
@@ -172,7 +224,7 @@ export function RoomView({
 
         {panel === "people" ? (
           <aside
-            className="relative z-30 flex min-h-0 flex-col overflow-hidden border-s border-ekd-ivory/10 bg-room-surface max-[900px]:max-h-[42dvh] max-[900px]:border-s-0 max-[900px]:border-t"
+            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
             aria-label="Participants"
           >
             <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">
@@ -199,7 +251,7 @@ export function RoomView({
             {join.isHost ? (
               <div className="border-b border-ekd-ivory/10 px-3 py-2">
                 <strong className="text-sm">Waiting to Join</strong>
-                <p className="m-0 mt-1 text-xs opacity-70">Waiting room · Lobby off</p>
+                <p className="m-0 mt-1 text-xs opacity-70">Waiting room · Lobby {lobbyEnabled ? "on" : "off"}</p>
               </div>
             ) : null}
             <ul className="m-0 min-h-0 flex-1 list-none space-y-1 overflow-y-auto p-2">
@@ -270,7 +322,7 @@ export function RoomView({
 
         {panel === "chat" ? (
           <aside
-            className="relative z-30 flex min-h-0 flex-col overflow-hidden border-s border-ekd-ivory/10 bg-room-surface max-[900px]:max-h-[42dvh] max-[900px]:border-s-0 max-[900px]:border-t"
+            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
             aria-label="Chat"
           >
             <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">
@@ -294,9 +346,27 @@ export function RoomView({
                 <li className="opacity-60">No messages yet.</li>
               ) : (
                 room.chatMessages.map((m) => (
-                  <li key={m.id} id={`chat-${m.id}`} className="space-y-1">
+                  <li
+                    key={m.id}
+                    id={`chat-${m.id}`}
+                    className={`relative space-y-1 ${m.replyTo ? "ms-3 border-s border-ekd-gold/35 ps-3" : ""}`}
+                  >
+                    {m.replyTo ? (
+                      <span
+                        className="absolute -start-px top-0 h-3 w-3 -translate-x-full rounded-bl-md border-b border-s border-ekd-gold/35"
+                        aria-hidden
+                      />
+                    ) : null}
                     <div className="flex items-baseline gap-2">
+                      <span
+                        className="grid size-6 shrink-0 place-items-center rounded-full text-[0.65rem] font-bold text-white"
+                        style={{ background: avatarColor(m.name) }}
+                        aria-hidden
+                      >
+                        {initials(m.name)}
+                      </span>
                       <strong className="text-ekd-light-gold">{m.name}</strong>
+                      <time className="text-xs opacity-50">{formatTime(m.at)}</time>
                       <button
                         type="button"
                         className="ms-auto text-xs font-semibold text-ekd-gold hover:underline"
@@ -308,25 +378,25 @@ export function RoomView({
                     {m.replyTo ? (
                       <button
                         type="button"
-                        className="block w-full rounded-md border-s-2 border-ekd-gold bg-ekd-ivory/5 px-2 py-1 text-start text-xs opacity-80"
+                        className="block w-full rounded-md border border-ekd-ivory/10 border-s-[3px] border-s-ekd-gold bg-ekd-ivory/5 px-2.5 py-1.5 text-start text-xs"
                         onClick={() =>
                           document
                             .getElementById(`chat-${m.replyTo?.id}`)
                             ?.scrollIntoView({ behavior: "smooth", block: "nearest" })
                         }
                       >
-                        <div className="font-semibold">{m.replyTo.name}</div>
-                        <div className="truncate">{m.replyTo.text}</div>
+                        <div className="font-semibold text-ekd-gold/90">{m.replyTo.name}</div>
+                        <div className="truncate opacity-75">{m.replyTo.text}</div>
                       </button>
                     ) : null}
-                    <div className="text-sm">{m.text}</div>
+                    <div className="text-sm leading-snug">{m.text}</div>
                   </li>
                 ))
               )}
             </ul>
             <div className="shrink-0 border-t border-ekd-ivory/10 p-2">
               {room.chatReplyTo ? (
-                <div className="mb-2 flex items-start gap-2 rounded-md border-s-2 border-ekd-gold bg-ekd-ivory/5 px-2 py-1.5 text-xs">
+                <div className="mb-2 flex items-start gap-2 rounded-md border border-ekd-ivory/10 border-s-[3px] border-s-ekd-gold bg-ekd-ivory/5 px-2 py-1.5 text-xs">
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold">Replying to {room.chatReplyTo.name}</div>
                     <div className="truncate opacity-70">{room.chatReplyTo.text}</div>
@@ -400,44 +470,312 @@ export function RoomView({
                   onChange={(e) => room.setChatDraft(e.target.value)}
                   placeholder={room.chatReplyTo ? "Write a reply…" : "Message everyone"}
                   aria-label="Chat message"
+                  disabled={!allowChat}
                 />
-                <Btn variant="primary" type="submit">
+                <Btn variant="primary" type="submit" disabled={!allowChat}>
                   Send
                 </Btn>
               </form>
             </div>
           </aside>
         ) : null}
+
+        {panel === "host" ? (
+          <aside
+            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
+            aria-label="Host tools"
+          >
+            <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">
+              <h2 className="m-0 text-sm font-semibold">Host tools</h2>
+              <button
+                type="button"
+                className="text-lg leading-none opacity-70 hover:opacity-100"
+                aria-label="Close host tools"
+                onClick={() => setPanel("none")}
+              >
+                ×
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-sm">
+              {!join.isHost ? (
+                <p className="m-0 text-xs opacity-70">
+                  Sign in as the meeting host, or claim host with your host key under Meeting info.
+                </p>
+              ) : null}
+              <label className="flex items-center justify-between gap-3">
+                <span>Waiting room</span>
+                <input
+                  type="checkbox"
+                  checked={lobbyEnabled}
+                  disabled={!join.isHost}
+                  onChange={(e) => setLobbyEnabled(e.target.checked)}
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3">
+                <span>Lock meeting</span>
+                <input
+                  type="checkbox"
+                  checked={lockMeeting}
+                  disabled={!join.isHost}
+                  onChange={(e) => setLockMeeting(e.target.checked)}
+                />
+              </label>
+              <div className="rounded-md border border-ekd-ivory/10 bg-room-elevated/60 p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <strong>Participant permissions</strong>
+                  <button
+                    type="button"
+                    className="text-xs text-ekd-gold hover:underline"
+                    disabled={!join.isHost}
+                    onClick={() => {
+                      setAllowUnmute(false);
+                      setAllowVideo(false);
+                      setAllowChat(false);
+                    }}
+                  >
+                    Turn all off
+                  </button>
+                </div>
+                <label className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                  <span>Allow unmute</span>
+                  <input
+                    type="checkbox"
+                    checked={allowUnmute}
+                    disabled={!join.isHost}
+                    onChange={(e) => setAllowUnmute(e.target.checked)}
+                  />
+                </label>
+                <label className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                  <span>Allow video</span>
+                  <input
+                    type="checkbox"
+                    checked={allowVideo}
+                    disabled={!join.isHost}
+                    onChange={(e) => setAllowVideo(e.target.checked)}
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 text-xs">
+                  <span>Allow chat</span>
+                  <input
+                    type="checkbox"
+                    checked={allowChat}
+                    disabled={!join.isHost}
+                    onChange={(e) => setAllowChat(e.target.checked)}
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                className="w-full rounded-md border border-ekd-ivory/20 bg-room-elevated px-3 py-2 text-sm font-semibold"
+                disabled={!join.isHost}
+                onClick={muteAllSoft}
+              >
+                Mute all
+              </button>
+              {muteAllHint ? <p className="m-0 text-xs opacity-75">{muteAllHint}</p> : null}
+            </div>
+          </aside>
+        ) : null}
+
+        {panel === "info" ? (
+          <aside
+            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
+            aria-label="Meeting info"
+          >
+            <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">
+              <h2 className="m-0 text-sm font-semibold">Meeting info</h2>
+              <button
+                type="button"
+                className="text-lg leading-none opacity-70 hover:opacity-100"
+                aria-label="Close meeting info"
+                onClick={() => setPanel("none")}
+              >
+                ×
+              </button>
+            </div>
+            <dl className="m-0 min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-sm">
+              <div>
+                <dt className="text-xs opacity-60">Meeting ID</dt>
+                <dd className="m-0 font-mono">{join.meetingId}</dd>
+              </div>
+              <div>
+                <dt className="text-xs opacity-60">You</dt>
+                <dd className="m-0">{join.displayName}</dd>
+              </div>
+              <div>
+                <dt className="text-xs opacity-60">Participant ID</dt>
+                <dd className="m-0 break-all font-mono text-xs">{join.participantId}</dd>
+              </div>
+              {join.passcode ? (
+                <div>
+                  <dt className="text-xs opacity-60">Passcode</dt>
+                  <dd className="m-0 font-mono">{join.passcode}</dd>
+                </div>
+              ) : null}
+              <div>
+                <dt className="text-xs opacity-60">Invite</dt>
+                <dd className="m-0 break-all text-xs opacity-90">
+                  https://connect.ekddigital.com/j/{join.meetingId}
+                </dd>
+              </div>
+            </dl>
+            {!join.isHost ? (
+              <div className="space-y-2 border-t border-ekd-ivory/10 p-3">
+                <p className="m-0 text-xs opacity-70">Claim host with the host key from your invitation.</p>
+                <input
+                  type="password"
+                  className="w-full rounded-md border border-ekd-ivory/20 bg-room-elevated px-3 py-2 text-sm"
+                  placeholder="Host key"
+                  value={claimKey}
+                  onChange={(e) => setClaimKey(e.target.value)}
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="w-full rounded-md border border-ekd-ivory/20 bg-room-elevated px-3 py-2 text-sm font-semibold"
+                  disabled={claimBusy || !claimKey.trim()}
+                  onClick={() => void submitClaimHost()}
+                >
+                  {claimBusy ? "Claiming…" : "Claim host"}
+                </button>
+                {claimHint ? <p className="m-0 text-xs opacity-75">{claimHint}</p> : null}
+              </div>
+            ) : null}
+            <div className="border-t border-ekd-ivory/10 p-3">
+              <button
+                type="button"
+                className="w-full rounded-md border border-ekd-ivory/20 bg-room-elevated px-3 py-2 text-sm font-semibold"
+                onClick={() => void copyInvite()}
+              >
+                {inviteCopied ? "Copied" : "Copy invite link"}
+              </button>
+            </div>
+          </aside>
+        ) : null}
       </div>
 
       <div
-        className="flex flex-wrap justify-center gap-2 border-t border-ekd-ivory/10 bg-room-surface px-5 py-4 pb-6"
+        className="relative flex flex-wrap items-center justify-center gap-2 border-t border-ekd-ivory/10 bg-room-surface px-4 py-3 pb-5"
         role="toolbar"
         aria-label="Meeting controls"
       >
-        <Btn variant="ghost" aria-pressed={room.muted} onClick={() => void room.toggleMute()}>
+        <Btn
+          variant="ghost"
+          aria-pressed={room.muted}
+          disabled={!allowUnmute && !room.muted}
+          onClick={() => void room.toggleMute()}
+        >
+          <span aria-hidden>{room.muted ? "🔇" : "🎤"}</span>
           {room.muted ? "Unmute" : "Mute"}
         </Btn>
         <Btn
           variant="ghost"
           aria-pressed={room.cameraOff}
+          disabled={!allowVideo && !room.cameraOff}
           onClick={() => void room.toggleCamera()}
         >
+          <span aria-hidden>{room.cameraOff ? "📷̸" : "📷"}</span>
           {room.cameraOff ? "Camera on" : "Camera off"}
         </Btn>
         <Btn variant="ghost" aria-pressed={room.handUp} onClick={() => void room.toggleHand()}>
+          <span aria-hidden>✋</span>
           {room.handUp ? "Lower hand" : "Raise hand"}
+        </Btn>
+        <Btn
+          variant="ghost"
+          aria-pressed={room.sharing}
+          onClick={() => void room.toggleShare()}
+          disabled={!room.live}
+          title={room.live ? undefined : "Connect media to share"}
+        >
+          <span aria-hidden>⬆</span>
+          {room.sharing ? "Stop share" : "Share"}
         </Btn>
         <Btn
           variant="ghost"
           aria-pressed={panel === "people"}
           onClick={() => togglePanel("people")}
         >
+          <span aria-hidden>👥</span>
           Participants
+          <span className="rounded-full bg-ekd-ivory/15 px-1.5 text-xs">{room.tiles.length}</span>
         </Btn>
         <Btn variant="ghost" aria-pressed={panel === "chat"} onClick={() => togglePanel("chat")}>
+          <span aria-hidden>💬</span>
           Chat
         </Btn>
+        <Btn
+          variant="ghost"
+          aria-pressed={panel === "host"}
+          onClick={() => togglePanel("host")}
+        >
+          <span aria-hidden>🛡</span>
+          Host tools
+        </Btn>
+        <div className="relative">
+          <Btn
+            variant="ghost"
+            aria-pressed={moreOpen || panel === "info"}
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            onClick={(e) => {
+              e.stopPropagation();
+              setMoreOpen((v) => !v);
+            }}
+          >
+            <span aria-hidden>⋯</span>
+            More
+          </Btn>
+          {moreOpen ? (
+            <div
+              role="menu"
+              className="absolute bottom-[calc(100%+0.4rem)] end-0 z-30 min-w-[12rem] overflow-hidden rounded-md border border-ekd-ivory/15 bg-room-elevated shadow-lg"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-2 text-start text-sm hover:bg-ekd-ivory/10"
+                onClick={() => {
+                  setMoreOpen(false);
+                  togglePanel("info");
+                }}
+              >
+                Meeting info
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-2 text-start text-sm hover:bg-ekd-ivory/10"
+                onClick={() => {
+                  setMoreOpen(false);
+                  togglePanel("host");
+                }}
+              >
+                Host tools
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-2 text-start text-sm hover:bg-ekd-ivory/10"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void copyInvite();
+                }}
+              >
+                {inviteCopied ? "Invite copied" : "Copy invite"}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-2 text-start text-sm opacity-50"
+                disabled
+              >
+                Recording (soon)
+              </button>
+            </div>
+          ) : null}
+        </div>
         <Btn
           variant="danger"
           onClick={() => {

@@ -1,5 +1,10 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.8
+
+- Harden LiveKit connect: ignore device errors, retry with fresh `/room-token` JWT, clearer SFU/WebRTC status.
+- Room UX parity: Participants, Chat (emoji + nested replies), Share, Host tools, More/Meeting info toolbar.
+
 ## v0.1.7
 
 - Room Participants/Chat side panel stays visible (overflow/z-index); narrow windows reserve a bottom panel strip like web.
@@ -48,3 +53,4 @@ Use the installers from GitHub Releases. Windows may show SmartScreen **More inf
 ## Updates
 
 In-app updater uses the Tauri minisign feed (`latest.json`). See `docs/signing.md`.
+

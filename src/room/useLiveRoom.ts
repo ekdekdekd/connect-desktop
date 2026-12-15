@@ -7,6 +7,7 @@ import {
   type RemoteTrack,
   type RemoteTrackPublication,
 } from "livekit-client";
+import { api } from "../api";
 import {
   decodeWire,
   encodeWire,
@@ -25,6 +26,7 @@ export type LiveTile = {
 };
 
 type Options = {
+  meetingId?: string;
   mediaMode?: string;
   mediaUrl?: string;
   roomToken?: string;
@@ -34,10 +36,33 @@ type Options = {
   preferCameraOff?: boolean;
 };
 
+function normalizeMediaUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+function mediaErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  const lower = raw.toLowerCase();
+  if (lower.includes("not supported") || lower.includes("webrtc")) {
+    return "WebRTC unavailable in this window. Update WebView2 / Windows, then rejoin.";
+  }
+  if (lower.includes("401") || lower.includes("unauthorized") || lower.includes("permission")) {
+    return "Media auth failed. Rejoin to refresh the LiveKit token (check LIVEKIT_* on API).";
+  }
+  if (lower.includes("timeout") || lower.includes("network") || lower.includes("failed to fetch")) {
+    return "Could not reach media SFU. Check wss://media.connect.ekddigital.com / network.";
+  }
+  if (raw && raw.length < 160) {
+    return `Could not connect media: ${raw}`;
+  }
+  return "Could not connect media. Check LIVEKIT_* / self-hosted SFU.";
+}
+
 export function useLiveRoom(opts: Options) {
   const [muted, setMuted] = useState(opts.preferMuted ?? true);
   const [cameraOff, setCameraOff] = useState(opts.preferCameraOff ?? true);
   const [handUp, setHandUp] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [live, setLive] = useState(false);
   const [mediaPending, setMediaPending] = useState(false);
   const [status, setStatus] = useState("Connecting…");
@@ -133,56 +158,98 @@ export function useLiveRoom(opts: Options) {
         refreshTiles();
         return;
       }
-      const room = new Room({ adaptiveStream: true, dynacast: true });
-      roomRef.current = room;
-      room.on(RoomEvent.ConnectionStateChanged, (state) => {
-        if (!cancelled) setStatus(`Connection: ${state}`);
-      });
-      room.on(RoomEvent.TrackSubscribed, attachRemote);
-      room.on(RoomEvent.TrackUnsubscribed, (_t, pub, participant) => {
-        if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
-        if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
-        refreshTiles();
-      });
-      room.on(RoomEvent.ParticipantConnected, () => refreshTiles());
-      room.on(RoomEvent.ParticipantDisconnected, (p) => {
-        remoteVideos.current.delete(p.identity);
-        hands.current.delete(p.identity);
-        refreshTiles();
-      });
-      room.on(RoomEvent.DataReceived, (payload) => {
-        const wire = decodeWire(payload);
-        if (wire) handleWire(wire);
-      });
-      room.on(RoomEvent.TrackMuted, (pub, participant) => {
-        if (participant.isLocal) return;
-        if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
-        if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
-        refreshTiles();
-      });
-      room.on(RoomEvent.TrackUnmuted, (pub, participant) => {
-        if (participant.isLocal) return;
-        if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, false);
-        if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, false);
-        refreshTiles();
-      });
 
-      try {
-        await room.connect(opts.mediaUrl, opts.roomToken);
+      const wireRoom = (r: Room) => {
+        r.on(RoomEvent.ConnectionStateChanged, (state) => {
+          if (!cancelled) setStatus(`Connection: ${state}`);
+        });
+        r.on(RoomEvent.TrackSubscribed, attachRemote);
+        r.on(RoomEvent.TrackUnsubscribed, (_t, pub, participant) => {
+          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
+          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
+          refreshTiles();
+        });
+        r.on(RoomEvent.ParticipantConnected, () => refreshTiles());
+        r.on(RoomEvent.ParticipantDisconnected, (p) => {
+          remoteVideos.current.delete(p.identity);
+          hands.current.delete(p.identity);
+          refreshTiles();
+        });
+        r.on(RoomEvent.DataReceived, (payload) => {
+          const wire = decodeWire(payload);
+          if (wire) handleWire(wire);
+        });
+        r.on(RoomEvent.TrackMuted, (pub, participant) => {
+          if (participant.isLocal) return;
+          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
+          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
+          refreshTiles();
+        });
+        r.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+          if (participant.isLocal) return;
+          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, false);
+          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, false);
+          refreshTiles();
+        });
+      };
+
+      const connectOnce = async (url: string, token: string) => {
+        const active = roomRef.current;
+        if (!active) throw new Error("Media room missing");
+        await active.connect(normalizeMediaUrl(url), token);
         if (cancelled) return;
-        await room.localParticipant.setMicrophoneEnabled(!(opts.preferMuted ?? true));
-        await room.localParticipant.setCameraEnabled(!(opts.preferCameraOff ?? true));
-        const cam = room.localParticipant.getTrackPublication(Track.Source.Camera);
+        // Device toggles must not look like SFU failures.
+        try {
+          await active.localParticipant.setMicrophoneEnabled(!(opts.preferMuted ?? true));
+          await active.localParticipant.setCameraEnabled(!(opts.preferCameraOff ?? true));
+        } catch {
+          /* permissions / device absent — still connected */
+        }
+        if (cancelled) return;
+        const cam = active.localParticipant.getTrackPublication(Track.Source.Camera);
         if (cam?.track && localVideoRef.current) cam.track.attach(localVideoRef.current);
         setLive(true);
         setMediaPending(false);
         setStatus("Connected");
         refreshTiles();
-      } catch {
-        if (!cancelled) {
+      };
+
+      const first = new Room({ adaptiveStream: true, dynacast: true });
+      roomRef.current = first;
+      wireRoom(first);
+
+      try {
+        await connectOnce(opts.mediaUrl, opts.roomToken);
+      } catch (firstErr) {
+        if (cancelled) return;
+        // StrictMode remount / brief SFU blip: mint a fresh JWT and retry once on a new Room.
+        let recovered = false;
+        if (opts.meetingId && opts.participantId) {
+          try {
+            await new Promise((r) => setTimeout(r, 350));
+            if (cancelled) return;
+            const tok = await api.roomToken(opts.meetingId, opts.participantId);
+            if (cancelled) return;
+            if (tok.livekit_mode === "live" && tok.media?.url && tok.room_token) {
+              try {
+                first.disconnect();
+              } catch {
+                /* ignore */
+              }
+              const retryRoom = new Room({ adaptiveStream: true, dynacast: true });
+              roomRef.current = retryRoom;
+              wireRoom(retryRoom);
+              await connectOnce(tok.media.url, tok.room_token);
+              recovered = true;
+            }
+          } catch {
+            /* fall through */
+          }
+        }
+        if (!recovered && !cancelled) {
           setLive(false);
           setMediaPending(true);
-          setStatus("Could not connect media. Check LIVEKIT_* / self-hosted SFU.");
+          setStatus(mediaErrorMessage(firstErr));
           refreshTiles();
         }
       }
@@ -198,6 +265,8 @@ export function useLiveRoom(opts: Options) {
     handleWire,
     opts.mediaMode,
     opts.mediaUrl,
+    opts.meetingId,
+    opts.participantId,
     opts.preferCameraOff,
     opts.preferMuted,
     opts.roomToken,
@@ -221,6 +290,20 @@ export function useLiveRoom(opts: Options) {
       await roomRef.current.localParticipant.setCameraEnabled(!next);
       const cam = roomRef.current.localParticipant.getTrackPublication(Track.Source.Camera);
       if (cam?.track && localVideoRef.current) cam.track.attach(localVideoRef.current);
+    }
+  }
+
+  async function toggleShare() {
+    const next = !sharing;
+    if (roomRef.current && live) {
+      try {
+        await roomRef.current.localParticipant.setScreenShareEnabled(next);
+        setSharing(next);
+      } catch {
+        setSharing(false);
+      }
+    } else {
+      setSharing(false);
     }
   }
 
@@ -338,6 +421,7 @@ export function useLiveRoom(opts: Options) {
     muted,
     cameraOff,
     handUp,
+    sharing,
     live,
     mediaPending,
     status,
@@ -357,6 +441,7 @@ export function useLiveRoom(opts: Options) {
     insertEmoji,
     toggleMute,
     toggleCamera,
+    toggleShare,
     toggleHand,
     sendChat,
     bindLocalVideo,
