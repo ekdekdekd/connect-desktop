@@ -123,6 +123,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(0);
+  const [isHost, setIsHost] = useState(false);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [signedIn, setSignedIn] = useState(!!getAccessToken());
   const [locale, setLocaleState] = useState<Locale>("en");
@@ -163,11 +164,14 @@ export default function App() {
       try {
         const st = await api.lobbyStatus(join.meetingId, join.participantId);
         if (cancelled) return;
-        setWaiting(st.waiting_count);
+        const host = Boolean(st.is_host ?? join.isHost);
+        setIsHost(host);
+        setWaiting(host ? st.waiting_count : 0);
         if (st.state === "admitted") {
           setJoin({
             ...join,
             state: "admitted",
+            isHost: host,
             roomToken: st.room_token,
             mediaUrl: st.media?.url,
             mediaMode: st.media?.mode,
@@ -257,8 +261,10 @@ export default function App() {
         mediaUrl: res.media?.url,
         mediaMode: res.media?.mode,
         state: res.state,
+        isHost: Boolean(res.is_host),
       };
       setJoin(next);
+      setIsHost(Boolean(res.is_host));
       go(res.state === "admitted" ? "room" : "lobby");
     } catch (e) {
       setError(joinErrorMessage(e));
@@ -267,8 +273,8 @@ export default function App() {
     }
   }
 
-  async function admitDev() {
-    if (!join?.meetingId) return;
+  async function admitWaiting() {
+    if (!join?.meetingId || !isHost) return;
     setBusy(true);
     setError("");
     try {
@@ -781,11 +787,16 @@ export default function App() {
             <Panel>
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Lobby</h1>
               <p className="m-0 text-ekd-charcoal/65">
-                Waiting room — the host will let you in. Waiting: {waiting}
+                Waiting room — the host will let you in.
+                {isHost ? ` Waiting: ${waiting}` : ""}
               </p>
-              <Btn variant="primary" disabled={busy} onClick={() => void admitDev()}>
-                {busy ? "Admitting…" : "Admit all"}
-              </Btn>
+              {isHost ? (
+                <Btn variant="primary" disabled={busy} onClick={() => void admitWaiting()}>
+                  {busy ? "Admitting…" : "Admit all"}
+                </Btn>
+              ) : (
+                <p className="m-0 text-sm text-ekd-charcoal/65">Please wait — the host will let you in.</p>
+              )}
             </Panel>
           ) : null}
 

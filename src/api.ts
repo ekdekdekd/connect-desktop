@@ -6,6 +6,7 @@ export type Meeting = {
   status: string;
   join_url: string;
   lobby_enabled: boolean;
+  host_user_id?: string;
 };
 
 export type MediaInfo = { provider: string; url: string; mode: string };
@@ -16,6 +17,8 @@ export type JoinResponse = {
   meeting: Meeting;
   room_token?: string;
   media: MediaInfo;
+  /** Server-authoritative: authenticated meeting host (or superadmin). */
+  is_host?: boolean;
 };
 
 export type JoinContext = {
@@ -27,6 +30,7 @@ export type JoinContext = {
   mediaUrl?: string;
   mediaMode?: string;
   state?: string;
+  isHost?: boolean;
 };
 
 export class ApiError extends Error {
@@ -121,6 +125,7 @@ export const api = {
       waiting_count: number;
       room_token?: string;
       media?: MediaInfo;
+      is_host?: boolean;
     }>("GET", `/meetings/${encodeURIComponent(meetingId)}/lobby?${q}`);
   },
   admitLobby(meetingId: string) {
