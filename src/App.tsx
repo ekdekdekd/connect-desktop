@@ -146,6 +146,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!signedIn || !getAccessToken()) {
+      setMeetings([]);
+      return;
+    }
     void api
       .listMeetings()
       .then((r) => setMeetings(r.items.filter((m) => m.status !== "ended").slice(0, 8)))
