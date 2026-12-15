@@ -7,6 +7,7 @@ import {
   ApiError,
   getAccessToken,
   parseMeetingId,
+  parsePasscodeFromLink,
   setAccessToken,
   type JoinContext,
   type Meeting,
@@ -657,11 +658,13 @@ export default function App() {
                         setError(t("join.needMeeting"));
                         return;
                       }
+                      const pwd = passcode || parsePasscodeFromLink(meetingInput) || undefined;
+                      if (!passcode && pwd) setPasscode(pwd);
                       setJoin({
                         meetingId,
                         displayName: "Guest",
                         participantId: "",
-                        passcode: passcode || undefined,
+                        passcode: pwd,
                       });
                       go("prejoin");
                     }}

@@ -129,6 +129,19 @@ export const api = {
       `/meetings/${encodeURIComponent(meetingId)}/lobby/admit`,
     );
   },
+  getPersonalRoom() {
+    return request<PersonalRoom>("GET", "/me/personal-room");
+  },
+  updatePersonalRoom(patch: { passcode?: string; lobby_enabled?: boolean }) {
+    return request<PersonalRoom>("PATCH", "/me/personal-room", patch);
+  },
+  claimHost(meetingId: string, hostKey: string) {
+    return request<{ ok: boolean; host_user_id: string }>(
+      "POST",
+      `/meetings/${encodeURIComponent(meetingId)}/claim-host`,
+      { host_key: hostKey },
+    );
+  },
 };
 
 export function parseMeetingId(input: string): string {
@@ -139,10 +152,32 @@ export function parseMeetingId(input: string): string {
     const q = u.searchParams.get("meeting");
     if (q) return q;
     const parts = u.pathname.split("/").filter(Boolean);
+    const jIdx = parts.findIndex((p) => p === "j" || p === "join");
+    if (jIdx >= 0 && parts[jIdx + 1]) return parts[jIdx + 1]!;
     if (parts.length) return parts[parts.length - 1]!;
   } catch {
     /* raw id */
   }
+  const digits = trimmed.replace(/\s+/g, "");
+  if (/^\d{9,11}$/.test(digits)) return digits;
   const m = trimmed.match(/mtg_[\w-]+/i);
-  return m ? m[0] : trimmed;
+  return m ? m[0] : trimmed.replace(/\s+/g, "");
 }
+
+export function parsePasscodeFromLink(input: string): string {
+  try {
+    return new URL(input.trim()).searchParams.get("pwd") || "";
+  } catch {
+    return "";
+  }
+}
+
+export type PersonalRoom = {
+  meeting: Meeting;
+  passcode: string;
+  invite_link: string;
+  invitation_text: string;
+  host_key: string;
+  host_name: string;
+  meeting_id_display: string;
+};
