@@ -20,6 +20,8 @@ See parent `../TRACKING.md`.
 | --- | --- | --- | --- | --- |
 | done | done | done | done (needs LIVEKIT_*) | done |
 
+Release: bump to **0.1.1** (LiveKit room controls). Tag `v0.1.1` triggers desktop-release workflow (needs `TAURI_SIGNING_PRIVATE_KEY`).
+
 ## Next
 - Screen share + reactions parity with web
 - Full Personal Room settings UI (API ready in connect-web)
