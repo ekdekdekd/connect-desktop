@@ -1,5 +1,9 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.6
+
+- App and NSIS installer icons use the teal/gold EKD mark (replaces the legacy 3-person swoosh from 0.1.3–0.1.5).
+
 ## v0.1.3
 
 - Windows NSIS installer and app icons use the EKD Connect logo (no generic NSIS icon).
