@@ -42,4 +42,10 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY -R ekdekdekd/connect-desktop < $env:USER
 
 The public key currently embedded in `tauri.conf.json` must match the private key stored as `TAURI_SIGNING_PRIVATE_KEY`. Losing the private key breaks updates for already-shipped builds (users would need a fresh manual install).
 
-Until signing material exists, leave secrets unset and publish unsigned prerelease assets manually with `gh release upload` — in-app updates will not verify those builds.
+A keypair matching the committed pubkey was generated locally at `%USERPROFILE%\.tauri\ekd-connect-updater.key` (never commit it). After `gsu ekdekdekd` + `gsu token ekdekdekd github` (or `gh auth login`), set:
+
+```powershell
+Get-Content -Raw $env:USERPROFILE\.tauri\ekd-connect-updater.key | gh secret set TAURI_SIGNING_PRIVATE_KEY -R ekdekdekd/connect-desktop
+```
+
+Until that secret is on the repo, tagged release CI fails validate and in-app updates cannot ship signed artifacts.
