@@ -97,6 +97,25 @@ jobs:
 
       - run: npm ci
 
+      - name: Detect Apple Developer ID secrets
+        if: runner.os == 'macOS'
+        id: apple
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          if [ -n "${APPLE_CERTIFICATE:-}" ] && [ -n "${APPLE_CERTIFICATE_PASSWORD:-}" ] && \
+             [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]; then
+            echo "apple_ready=true" >> "$GITHUB_OUTPUT"
+            echo "Apple Developer ID + notarization secrets present."
+          else
+            echo "apple_ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Apple secrets missing/expired — will ad-hoc sign .app. Users must run scripts/macos-unquarantine.sh after download. Not notarized."
+          fi
+
       - name: Build signed updater bundle and installer
         run: npm run tauri -- build --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
         env:
@@ -104,10 +123,28 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+      - name: Ad-hoc codesign macOS app (interim, not notarized)
+        if: runner.os == 'macOS' && steps.apple.outputs.apple_ready != 'true'
+        run: |
+          chmod +x scripts/macos/ci-adhoc-sign.sh scripts/macos-unquarantine.sh
+          bash scripts/macos/ci-adhoc-sign.sh .
+          # Ship helper script as a release-side artifact next to updater archives
+          mkdir -p src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos
+          cp scripts/macos-unquarantine.sh \
+            "src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos/macos-unquarantine.sh"
+
       - uses: actions/upload-artifact@v4
         with:
           name: connect-desktop-${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_paths }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: connect-desktop-macos-unquarantine
+          path: scripts/macos-unquarantine.sh
           if-no-files-found: error
           retention-days: 7
 

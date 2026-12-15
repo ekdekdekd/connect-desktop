@@ -29,6 +29,24 @@ Set with `gh secret set` after `gsu ekdekdekd`:
 
 Workflow: `.github/workflows/desktop-release.yml` on tags `v*`. Missing updater key fails validate; Apple/Windows Authenticode stay optional.
 
+## macOS Gatekeeper interim (no / expired Apple cert)
+
+Without Developer ID + notarization, Chrome/Safari quarantine can make macOS say
+**“EKD Connect.app is damaged… Move to the Trash.”** That is Gatekeeper, not a bad download.
+
+**Supported workaround** (same idea as AndVPN): copy the app to `/Applications`, clear quarantine, optional ad-hoc sign, then open — see `scripts/macos-unquarantine.sh` and `RELEASE_NOTES.md`.
+
+CI when Apple secrets are missing: **ad-hoc** `codesign --force --deep -s -` on the `.app` after build. That is **not** notarized; users still run `xattr` / the helper once after download.
+
+```bash
+# After copying EKD Connect.app into Applications:
+bash scripts/macos-unquarantine.sh "/Applications/EKD Connect.app"
+# or:
+xattr -cr "/Applications/EKD Connect.app"
+codesign --force --deep -s - "/Applications/EKD Connect.app"
+open "/Applications/EKD Connect.app"
+```
+
 ## Generate / rotate the updater keypair
 
 ```powershell
