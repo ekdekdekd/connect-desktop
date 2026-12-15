@@ -1,0 +1,142 @@
+/** Keep aligned with ekd-connect-web clients/typescript (MTG-370). */
+
+export type Meeting = {
+  id: string;
+  title: string;
+  status: string;
+  join_url: string;
+  lobby_enabled: boolean;
+};
+
+export type MediaInfo = { provider: string; url: string; mode: string };
+
+export type JoinResponse = {
+  state: string;
+  participant_id: string;
+  meeting: Meeting;
+  room_token?: string;
+  media: MediaInfo;
+};
+
+export type JoinContext = {
+  meetingId: string;
+  displayName: string;
+  participantId: string;
+  passcode?: string;
+  roomToken?: string;
+  mediaUrl?: string;
+  mediaMode?: string;
+  state?: string;
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public code?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+const TOKEN_KEY = "ekd_access_token";
+
+export function apiBase(): string {
+  return import.meta.env.VITE_EKD_API_BASE || "http://127.0.0.1:8080/v1";
+}
+
+export function getAccessToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setAccessToken(token: string | null) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  const token = getAccessToken();
+  const res = await fetch(`${apiBase()}${path}`, {
+    method,
+    headers: {
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 204) return undefined as T;
+  const data = res.headers.get("content-type")?.includes("json")
+    ? await res.json()
+    : null;
+  if (!res.ok) {
+    throw new ApiError(data?.detail || data?.title || res.statusText, data?.code);
+  }
+  return data as T;
+}
+
+export const api = {
+  createSession(email: string, password: string, displayName?: string) {
+    return request<{ access_token: string; user: { display_name: string } }>(
+      "POST",
+      "/sessions",
+      { email, password, display_name: displayName },
+    );
+  },
+  deleteSession() {
+    return request<void>("DELETE", "/sessions/me");
+  },
+  listMeetings() {
+    return request<{ items: Meeting[] }>("GET", "/meetings");
+  },
+  createMeeting(title: string, lobbyEnabled = true) {
+    return request<Meeting>(
+      "POST",
+      "/meetings",
+      { title, kind: "instant", lobby_enabled: lobbyEnabled },
+      { "Idempotency-Key": crypto.randomUUID() },
+    );
+  },
+  joinMeeting(meetingId: string, displayName: string, passcode?: string) {
+    return request<JoinResponse>("POST", `/meetings/${encodeURIComponent(meetingId)}/join`, {
+      display_name: displayName,
+      passcode,
+    });
+  },
+  lobbyStatus(meetingId: string, participantId: string) {
+    const q = new URLSearchParams({ participant_id: participantId });
+    return request<{
+      state: string;
+      waiting_count: number;
+      room_token?: string;
+      media?: MediaInfo;
+    }>("GET", `/meetings/${encodeURIComponent(meetingId)}/lobby?${q}`);
+  },
+  admitLobby(meetingId: string) {
+    return request<{ state: string }>(
+      "POST",
+      `/meetings/${encodeURIComponent(meetingId)}/lobby/admit`,
+    );
+  },
+};
+
+export function parseMeetingId(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return "mtg_demo";
+  try {
+    const u = new URL(trimmed);
+    const q = u.searchParams.get("meeting");
+    if (q) return q;
+    const parts = u.pathname.split("/").filter(Boolean);
+    if (parts.length) return parts[parts.length - 1]!;
+  } catch {
+    /* raw id */
+  }
+  const m = trimmed.match(/mtg_[\w-]+/i);
+  return m ? m[0] : trimmed;
+}
