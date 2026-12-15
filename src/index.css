@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ekd-brown: #1f1c18;
+  --color-ekd-gold: #c8a061;
+  --color-ekd-light-gold: #d4af6a;
+  --color-ekd-maroon: #8e0e00;
+  --color-ekd-navy: #182e5f;
+  --color-ekd-ivory: #fdf9f2;
+  --color-ekd-charcoal: #1a1a1a;
+  --color-room-bg: #14120f;
+  --color-room-surface: #1f1c18;
+  --color-room-elevated: #29251f;
+  --font-display: "Fraunces", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    margin: 0;
+  }
+
+  body {
+    font-family: var(--font-body);
+    color: var(--color-ekd-charcoal);
+    background:
+      radial-gradient(
+        ellipse 80% 50% at 10% -10%,
+        color-mix(in srgb, var(--color-ekd-gold) 18%, transparent),
+        transparent 55%
+      ),
+      radial-gradient(
+        ellipse 60% 40% at 100% 0%,
+        color-mix(in srgb, var(--color-ekd-navy) 12%, transparent),
+        transparent 50%
+      ),
+      linear-gradient(180deg, #f7f1e6 0%, var(--color-ekd-ivory) 45%, #f3eee4 100%);
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-ekd-navy) 45%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
