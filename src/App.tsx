@@ -127,6 +127,10 @@ export default function App() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [signedIn, setSignedIn] = useState(!!getAccessToken());
   const [locale, setLocaleState] = useState<Locale>("en");
+  const [showStartDialog, setShowStartDialog] = useState(false);
+  const [meetingIdMode, setMeetingIdMode] = useState<"generate" | "pmi">("generate");
+  const [pmiDisplay, setPmiDisplay] = useState("");
+  const [scheduleIdMode, setScheduleIdMode] = useState<"generate" | "pmi">("generate");
   const updater = useUpdater();
   const go = (next: Screen) => {
     setError("");
@@ -149,12 +153,17 @@ export default function App() {
   useEffect(() => {
     if (!signedIn || !getAccessToken()) {
       setMeetings([]);
+      setPmiDisplay("");
       return;
     }
     void api
       .listMeetings()
       .then((r) => setMeetings(r.items.filter((m) => m.status !== "ended").slice(0, 8)))
       .catch(() => setMeetings([]));
+    void api
+      .getPersonalRoom()
+      .then((room) => setPmiDisplay(room.meeting_id_display || room.meeting.id))
+      .catch(() => setPmiDisplay(""));
   }, [screen, signedIn]);
 
   useEffect(() => {
@@ -226,14 +235,27 @@ export default function App() {
     setSignedIn(false);
   }
 
-  async function newMeeting() {
+  function openNewMeeting() {
+    setError("");
+    if (!signedIn) {
+      void startMeeting("generate");
+      return;
+    }
+    setMeetingIdMode("generate");
+    setShowStartDialog(true);
+  }
+
+  async function startMeeting(mode: "generate" | "pmi" = meetingIdMode) {
     setBusy(true);
     setError("");
     try {
       // Unsigned hosts cannot admit (API requires session) — skip lobby.
-      const mt = await api.createMeeting("Instant meeting", signedIn);
+      const mt = await api.createMeeting("Instant meeting", signedIn, undefined, {
+        meetingIdMode: mode,
+      });
       setJoin({ meetingId: mt.id, displayName: "Host", participantId: "" });
       setDisplayName("Host");
+      setShowStartDialog(false);
       go("prejoin");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not create meeting. Try again.");
@@ -468,8 +490,8 @@ export default function App() {
                     notices — same meeting on desktop, web, or phone.
                   </p>
                   <div className="flex flex-wrap gap-3">
-                    <Btn variant="primary" disabled={busy} onClick={() => void newMeeting()}>
-                      {busy ? t("home.creating") : t("home.newMeeting")}
+                    <Btn variant="primary" disabled={busy} onClick={openNewMeeting}>
+                      {busy && !showStartDialog ? t("home.creating") : t("home.newMeeting")}
                     </Btn>
                     <Btn variant="ghost" onClick={() => go("join")}>
                       {t("home.join")}
@@ -712,6 +734,37 @@ export default function App() {
               <Field id="when" label="Start (local)">
                 <input id="when" className={inputClass} type="datetime-local" />
               </Field>
+              <fieldset className="m-0 grid gap-2 border-0 p-0">
+                <legend className="text-sm font-semibold text-ekd-charcoal">
+                  {t("schedule.meetingId")}
+                </legend>
+                <label className="flex items-start gap-2 text-sm font-normal">
+                  <input
+                    type="radio"
+                    name="schedule-id-mode"
+                    checked={scheduleIdMode === "generate"}
+                    onChange={() => setScheduleIdMode("generate")}
+                  />
+                  <span>{t("schedule.generateAuto")}</span>
+                </label>
+                <label className="flex items-start gap-2 text-sm font-normal">
+                  <input
+                    type="radio"
+                    name="schedule-id-mode"
+                    checked={scheduleIdMode === "pmi"}
+                    disabled={!signedIn || !pmiDisplay}
+                    onChange={() => setScheduleIdMode("pmi")}
+                  />
+                  <span>
+                    <span className="block">{t("schedule.personalMeetingId")}</span>
+                    {signedIn && pmiDisplay ? (
+                      <span className="mt-0.5 block font-mono text-ekd-charcoal/80">{pmiDisplay}</span>
+                    ) : (
+                      <span className="mt-0.5 block text-ekd-charcoal/55">{t("schedule.pmiNeedSignIn")}</span>
+                    )}
+                  </span>
+                </label>
+              </fieldset>
               <div className="flex flex-wrap gap-3">
                 <Btn
                   variant="primary"
@@ -720,6 +773,8 @@ export default function App() {
                       go("auth");
                       return;
                     }
+                    // Schedule save still stubbed; ID mode is wired for when createMeeting is hooked up.
+                    void scheduleIdMode;
                     go("home");
                   }}
                 >
@@ -728,6 +783,73 @@ export default function App() {
                 <Btn onClick={() => go("home")}>Cancel</Btn>
               </div>
             </Panel>
+          ) : null}
+
+          {showStartDialog ? (
+            <div
+              className="fixed inset-0 z-50 grid place-items-center bg-ekd-navy/45 p-4"
+              role="presentation"
+              onClick={() => {
+                if (!busy) setShowStartDialog(false);
+              }}
+            >
+              <div
+                className="grid w-full max-w-md gap-3 rounded-[12px] border border-ekd-brown/15 bg-white p-5 shadow-lg"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="desktop-new-meeting-title"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div>
+                  <h2 id="desktop-new-meeting-title" className="font-display m-0 text-xl text-ekd-brown">
+                    {t("home.newMeetingDialogTitle")}
+                  </h2>
+                  <p className="m-0 mt-1 text-sm text-ekd-charcoal/65">{t("home.newMeetingDialogLead")}</p>
+                </div>
+                <fieldset className="m-0 grid gap-2 border-0 p-0">
+                  <legend className="text-sm font-semibold">{t("schedule.meetingId")}</legend>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="desktop-id-mode"
+                      checked={meetingIdMode === "generate"}
+                      onChange={() => setMeetingIdMode("generate")}
+                    />
+                    <span>{t("schedule.generateAuto")}</span>
+                  </label>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="desktop-id-mode"
+                      checked={meetingIdMode === "pmi"}
+                      disabled={!pmiDisplay}
+                      onChange={() => setMeetingIdMode("pmi")}
+                    />
+                    <span>
+                      <span className="block">{t("schedule.personalMeetingId")}</span>
+                      {pmiDisplay ? (
+                        <span className="mt-0.5 block font-mono">{pmiDisplay}</span>
+                      ) : (
+                        <span className="mt-0.5 block text-ekd-charcoal/55">{t("schedule.pmiNeedSignIn")}</span>
+                      )}
+                    </span>
+                  </label>
+                </fieldset>
+                {error ? <p className="m-0 text-sm text-ekd-maroon">{error}</p> : null}
+                <div className="flex flex-wrap gap-2">
+                  <Btn
+                    variant="primary"
+                    disabled={busy || (meetingIdMode === "pmi" && !pmiDisplay)}
+                    onClick={() => void startMeeting()}
+                  >
+                    {busy ? t("home.creating") : t("home.startMeeting")}
+                  </Btn>
+                  <Btn disabled={busy} onClick={() => setShowStartDialog(false)}>
+                    {t("home.cancel")}
+                  </Btn>
+                </div>
+              </div>
+            </div>
           ) : null}
 
           {screen === "prejoin" ? (

@@ -101,11 +101,19 @@ export const api = {
   listMeetings() {
     return request<{ items: Meeting[] }>("GET", "/meetings");
   },
-  createMeeting(title: string, lobbyEnabled = true, passcode?: string) {
+  createMeeting(
+    title: string,
+    lobbyEnabled = true,
+    passcode?: string,
+    opts?: { usePmi?: boolean; meetingIdMode?: "generate" | "pmi" },
+  ) {
+    const usePmi = opts?.usePmi === true || opts?.meetingIdMode === "pmi";
     const body: Record<string, unknown> = {
       title,
       kind: "instant",
       lobby_enabled: lobbyEnabled,
+      meeting_id_mode: usePmi ? "pmi" : "generate",
+      use_pmi: usePmi,
     };
     if (passcode) body.passcode = passcode;
     return request<Meeting>("POST", "/meetings", body, {
