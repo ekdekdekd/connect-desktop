@@ -1,18 +1,45 @@
-# Desktop signing secrets
+# Desktop signing & in-app updates
 
 Repository: `ekdekdekd/connect-desktop`
 
-Set these with `gh secret set` (never commit values):
+## How in-app updates work
+
+1. Tag a release `vMAJOR.MINOR.PATCH` matching `src-tauri/tauri.conf.json` / `package.json` / `src/version.ts`.
+2. CI builds signed installers (`createUpdaterArtifacts`) with `TAURI_SIGNING_PRIVATE_KEY`.
+3. `scripts/prepare-desktop-release.mjs` publishes `latest.json`, `.sig` files, installers, and `SHA256SUMS.txt`.
+4. Installed apps poll  
+   `https://github.com/ekdekdekd/connect-desktop/releases/latest/download/latest.json`  
+   on launch (silent), every 3 hours, on window resume, and from **Settings → Check for updates**.
+5. The user confirms download + restart; Windows uses passive NSIS install (app-only restart).
+
+Windows is the primary shipped target today; macOS/Linux updater platforms are included in `latest.json` when those CI artifacts exist.
+
+## Secrets (names only — never commit values)
+
+Set with `gh secret set` after `gsu ekdekdekd`:
 
 | Secret | Required | Purpose |
 | --- | --- | --- |
-| `TAURI_SIGNING_PRIVATE_KEY` | Yes for tagged releases | Tauri updater / artifact signing key |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | If key is encrypted | Password for the Tauri key |
+| `TAURI_SIGNING_PRIVATE_KEY` | **Yes** for tagged releases | Minisign private key for updater `.sig` / `latest.json` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | If the key is encrypted | Password for the Tauri key (empty OK) |
 | `APPLE_CERTIFICATE` | Optional | Base64 `.p12` for macOS notarization |
 | `APPLE_CERTIFICATE_PASSWORD` | Optional | `.p12` password |
 | `APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_SPECIFIC_PASSWORD` | Optional | Notarization |
 | `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` | Optional | Windows Authenticode |
 
-Workflow: `.github/workflows/desktop-release.yml` on tags `v*`.
+Workflow: `.github/workflows/desktop-release.yml` on tags `v*`. Missing updater key fails validate; Apple/Windows Authenticode stay optional.
 
-Until signing material exists locally, leave secrets unset and publish unsigned prerelease assets manually with `gh release upload`.
+## Generate / rotate the updater keypair
+
+```powershell
+gsu ekdekdekd
+npx tauri signer generate -w $env:USERPROFILE\.tauri\ekd-connect-updater.key
+# Put the printed public key into src-tauri/tauri.conf.json → plugins.updater.pubkey
+gh secret set TAURI_SIGNING_PRIVATE_KEY -R ekdekdekd/connect-desktop < $env:USERPROFILE\.tauri\ekd-connect-updater.key
+# Optional:
+# gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R ekdekdekd/connect-desktop
+```
+
+The public key currently embedded in `tauri.conf.json` must match the private key stored as `TAURI_SIGNING_PRIVATE_KEY`. Losing the private key breaks updates for already-shipped builds (users would need a fresh manual install).
+
+Until signing material exists, leave secrets unset and publish unsigned prerelease assets manually with `gh release upload` — in-app updates will not verify those builds.

@@ -12,8 +12,13 @@ jobs:
   validate:
     name: Validate release secrets
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+
+      - id: tag
+        run: echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Require updater signing key
         env:
@@ -21,6 +26,16 @@ jobs:
         run: |
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY repository secret before publishing a release. See docs/signing.md"
+            exit 1
+          fi
+
+      - name: Require tag matches tauri.conf.json version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          conf="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [ "$tag" != "$conf" ]; then
+            echo "::error::Tag v${tag} must match src-tauri/tauri.conf.json version ${conf}"
             exit 1
           fi
 
@@ -38,7 +53,8 @@ jobs:
             rust_target: x86_64-pc-windows-msvc
             bundles: nsis
             artifact_paths: |
-              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe*
+              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe.sig
           - platform: macOS Apple Silicon
             artifact_name: macos-arm64
             os: macos-latest
@@ -47,14 +63,16 @@ jobs:
             bundles: app,dmg
             artifact_paths: |
               src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
-              src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz*
+              src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz
+              src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           - platform: Linux x64
             artifact_name: linux-x64
             os: ubuntu-22.04
             rust_target: x86_64-unknown-linux-gnu
             bundles: appimage
             artifact_paths: |
-              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage*
+              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage.sig
     steps:
       - uses: actions/checkout@v4
 
@@ -79,7 +97,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Build installer
+      - name: Build signed updater bundle and installer
         run: npm run tauri -- build --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
         env:
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macos_deployment_target }}
@@ -94,25 +112,83 @@ jobs:
           retention-days: 7
 
   publish:
-    name: Publish release assets
-    needs: build
+    name: Publish GitHub Release
+    needs: [validate, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - uses: actions/download-artifact@v4
         with:
           pattern: connect-desktop-*
           path: release-artifacts
-          merge-multiple: true
+
+      - name: Prepare release assets (latest.json + signatures)
+        env:
+          GITHUB_REF_NAME: ${{ needs.validate.outputs.tag }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/prepare-desktop-release.mjs release-artifacts release-assets
+
+      - name: Demote empty pre-created release to draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "No pre-existing release for ${TAG}."
+            exit 0
+          fi
+          count="$(gh release view "$TAG" --json assets --jq '.assets | length')"
+          if [ "$count" = "0" ]; then
+            echo "::warning::Empty release ${TAG} exists — converting to draft so Latest stays on prior build."
+            gh release edit "$TAG" --draft
+          else
+            echo "Release ${TAG} already has ${count} asset(s)."
+          fi
 
       - uses: softprops/action-gh-release@v2
         with:
-          name: EKD Connect Desktop ${{ github.ref_name }}
+          tag_name: ${{ needs.validate.outputs.tag }}
+          name: EKD Connect Desktop ${{ needs.validate.outputs.tag }}
+          body_path: RELEASE_NOTES.md
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          files: release-artifacts/**
+          draft: true
+          prerelease: ${{ contains(needs.validate.outputs.tag, '-') }}
+          make_latest: false
+          files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish release as Latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --draft=false --latest
+          echo "Published ${TAG} as Latest."
+
+      - name: Verify updater latest.json
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/${REPO}/releases/latest/download/latest.json"
+          echo "Fetching ${url}"
+          body="$(curl -fsSL "$url")"
+          node -e '
+            const j = JSON.parse(process.argv[1]);
+            if (!j.version) throw new Error("latest.json missing version");
+            if (!j.platforms?.["windows-x86_64"]?.url || !j.platforms?.["windows-x86_64"]?.signature) {
+              throw new Error("latest.json missing windows-x86_64");
+            }
+            console.log(`OK latest.json version=${j.version} platforms=${Object.keys(j.platforms).join(",")}`);
+          ' "$body"

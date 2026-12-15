@@ -22,6 +22,10 @@ import {
   t,
   type Locale,
 } from "./i18n";
+import { formatBytes, describeLastCheck, formatCheckTime } from "./services/updateState";
+import { useUpdater } from "./services/updater";
+import { APP_VERSION } from "./version";
+import { joinErrorMessage } from "./joinErrors";
 
 const NAV: Screen[] = ["home", "join", "schedule", "settings"];
 
@@ -125,11 +129,14 @@ export default function App() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [signedIn, setSignedIn] = useState(!!getAccessToken());
   const [locale, setLocaleState] = useState<Locale>("en");
+  const updater = useUpdater();
   const go = (next: Screen) => {
     setError("");
     setScreen(next);
   };
   const immersive = screen === "room";
+  const updateStatus = describeLastCheck(updater.lastCheck, updater.phase);
+  const localeTag = locale === "zh" ? "zh-CN" : locale;
 
   useEffect(() => {
     initLocale();
@@ -253,11 +260,7 @@ export default function App() {
       setJoin(next);
       go(res.state === "admitted" ? "room" : "lobby");
     } catch (e) {
-      setError(
-        e instanceof ApiError
-          ? e.message
-          : "Could not join. Check the meeting link and try again.",
-      );
+      setError(joinErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -278,6 +281,80 @@ export default function App() {
 
   return (
     <div className={immersive ? undefined : "flex min-h-screen flex-col"}>
+      {updater.noticeVisible ? (
+        <aside
+          className={`update-card ${updater.phase === "error" ? "update-card--error" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="update-card__head">
+            <span className="update-card__badge" aria-hidden="true">
+              ↑
+            </span>
+            <h2 className="update-card__title">
+              {updater.phase === "downloading"
+                ? t("update.downloadingTitle")
+                : updater.phase === "ready"
+                  ? t("update.readyTitle")
+                  : updater.phase === "installing"
+                    ? t("update.installingTitle")
+                    : updater.phase === "error"
+                      ? t("update.errorTitle")
+                      : t("update.availableTitle", { version: updater.version })}
+            </h2>
+          </div>
+          {updater.notes && updater.phase === "available" ? (
+            <p className="update-card__notes">{updater.notes}</p>
+          ) : null}
+          {updater.phase === "downloading" ? (
+            <>
+              <progress
+                className="update-card__progress"
+                max={100}
+                value={updater.progress.percent ?? undefined}
+              />
+              <p className="update-card__text">
+                {updater.progress.percent != null
+                  ? `${updater.progress.percent}%`
+                  : formatBytes(updater.progress.downloaded)}
+              </p>
+            </>
+          ) : null}
+          {updater.phase === "ready" ? (
+            <p className="update-card__text">{t("update.readyBody")}</p>
+          ) : null}
+          {updater.phase === "error" && updater.errorDetail ? (
+            <p className="update-card__text">{updater.errorDetail}</p>
+          ) : null}
+          <div className="update-card__actions">
+            {updater.phase === "available" ? (
+              <>
+                <Btn variant="ghost" className="!text-ekd-charcoal" onClick={() => updater.dismiss()}>
+                  {t("update.later")}
+                </Btn>
+                <Btn variant="primary" onClick={() => void updater.downloadUpdate()}>
+                  {t("update.updateNow")}
+                </Btn>
+              </>
+            ) : null}
+            {updater.phase === "ready" ? (
+              <Btn variant="primary" onClick={() => void updater.restartApp()}>
+                {t("update.restart")}
+              </Btn>
+            ) : null}
+            {updater.phase === "error" ? (
+              <>
+                <Btn variant="ghost" className="!text-ekd-charcoal" onClick={() => updater.dismiss()}>
+                  {t("update.later")}
+                </Btn>
+                <Btn variant="primary" onClick={() => void updater.retry()}>
+                  {t("update.retry")}
+                </Btn>
+              </>
+            ) : null}
+          </div>
+        </aside>
+      ) : null}
       {!immersive ? (
         <header className="sticky top-0 z-10 border-b border-white/10 bg-ekd-navy text-[#f0f3fa] shadow-[0_8px_32px_-12px_rgba(15,31,61,0.85)]">
           <div className="mx-auto flex max-w-[1100px] items-center justify-between gap-4 px-5 py-3.5">
@@ -726,6 +803,17 @@ export default function App() {
                   onChange={(e) => setDisplayName(e.target.value)}
                 />
               </Field>
+              <Field id="prejoin-pass" label={t("join.passcode")}>
+                <input
+                  id="prejoin-pass"
+                  className={inputClass}
+                  type="password"
+                  autoComplete="off"
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  placeholder="From the invitation link or host"
+                />
+              </Field>
               <div>
                 <span id="lvl" className="text-sm font-semibold">
                   Mic level
@@ -741,11 +829,12 @@ export default function App() {
                   <span className="block h-full w-[42%] bg-ekd-navy" />
                 </div>
               </div>
+              {error ? <p className="m-0 text-sm text-ekd-maroon" role="alert">{error}</p> : null}
               <div className="flex flex-wrap gap-3">
                 <Btn variant="primary" disabled={busy} onClick={() => void doJoin()}>
                   {busy ? "Joining…" : "Join"}
                 </Btn>
-                <Btn onClick={() => go("home")}>Back</Btn>
+                <Btn onClick={() => go("join")}>Back</Btn>
               </div>
             </Panel>
           ) : null}
@@ -801,6 +890,49 @@ export default function App() {
                 <input type="checkbox" />
                 Desktop notifications
               </label>
+              <div className="grid gap-2 rounded-[10px] border border-ekd-brown/10 p-4">
+                <p className="m-0 text-sm font-semibold">{t("update.settingsTitle")}</p>
+                <p className="m-0 text-sm text-ekd-charcoal/65">
+                  {t("update.currentVersion", { version: APP_VERSION })}
+                </p>
+                <p className="m-0 text-sm text-ekd-charcoal/65">
+                  {t(updateStatus.key as Parameters<typeof t>[0], updateStatus.params)}
+                  {updater.lastCheck
+                    ? ` · ${formatCheckTime(updater.lastCheck.at, localeTag)}`
+                    : ""}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Btn
+                    variant="secondary"
+                    disabled={updater.phase === "checking" || updater.phase === "downloading"}
+                    onClick={() => void updater.checkNow(true)}
+                  >
+                    {updater.phase === "checking" ? t("update.checking") : t("update.checkNow")}
+                  </Btn>
+                  {updater.phase === "available" ? (
+                    <Btn
+                      variant="primary"
+                      onClick={() => {
+                        updater.reopen();
+                        void updater.downloadUpdate();
+                      }}
+                    >
+                      {t("update.updateNow")}
+                    </Btn>
+                  ) : null}
+                  {updater.phase === "ready" ? (
+                    <Btn
+                      variant="primary"
+                      onClick={() => {
+                        updater.reopen();
+                        void updater.restartApp();
+                      }}
+                    >
+                      {t("update.restart")}
+                    </Btn>
+                  ) : null}
+                </div>
+              </div>
               <p className="m-0 text-sm text-ekd-charcoal/55">
                 API: {apiBase()}
               </p>

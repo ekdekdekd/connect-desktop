@@ -29,6 +29,10 @@ Release build (Windows installer under `src-tauri/target/release/bundle/`):
 npm run tauri build
 ```
 
+## In-app updates
+
+Tagged releases publish a Tauri updater feed (`latest.json` + signed installers). The app checks GitHub Releases on launch and from **Settings → Check for updates**, then downloads and installs without a manual exe download. See `docs/signing.md`.
+
 ## Identity
 
 `ekdekdekd/connect-desktop` · always `gsu ekdekdekd` before commit/push.
