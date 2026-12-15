@@ -97,13 +97,16 @@ export const api = {
   listMeetings() {
     return request<{ items: Meeting[] }>("GET", "/meetings");
   },
-  createMeeting(title: string, lobbyEnabled = true) {
-    return request<Meeting>(
-      "POST",
-      "/meetings",
-      { title, kind: "instant", lobby_enabled: lobbyEnabled },
-      { "Idempotency-Key": crypto.randomUUID() },
-    );
+  createMeeting(title: string, lobbyEnabled = true, passcode?: string) {
+    const body: Record<string, unknown> = {
+      title,
+      kind: "instant",
+      lobby_enabled: lobbyEnabled,
+    };
+    if (passcode) body.passcode = passcode;
+    return request<Meeting>("POST", "/meetings", body, {
+      "Idempotency-Key": crypto.randomUUID(),
+    });
   },
   joinMeeting(meetingId: string, displayName: string, passcode?: string) {
     return request<JoinResponse>("POST", `/meetings/${encodeURIComponent(meetingId)}/join`, {

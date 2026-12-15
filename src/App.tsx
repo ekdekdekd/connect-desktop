@@ -217,7 +217,8 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const mt = await api.createMeeting("Instant meeting", true);
+      // Unsigned hosts cannot admit (API requires session) — skip lobby.
+      const mt = await api.createMeeting("Instant meeting", signedIn);
       setJoin({ meetingId: mt.id, displayName: "Host", participantId: "" });
       setDisplayName("Host");
       go("prejoin");
