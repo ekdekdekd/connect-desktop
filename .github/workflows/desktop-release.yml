@@ -113,7 +113,9 @@ jobs:
 
   publish:
     name: Publish GitHub Release
+    # Win/Linux artifacts are enough for Latest; do not block if one matrix OS is cancelled.
     needs: [validate, build]
+    if: ${{ always() && needs.validate.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
