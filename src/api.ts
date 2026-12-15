@@ -11,6 +11,27 @@ export type Meeting = {
 
 export type MediaInfo = { provider: string; url: string; mode: string };
 
+export type BreakoutRoom = {
+  id: string;
+  name: string;
+  assignments: string[];
+  open: boolean;
+};
+
+export type BreakoutConfig = {
+  status: "draft" | "open" | "closed" | string;
+  duration_sec: number;
+  ends_at?: string;
+  allow_return: boolean;
+  broadcast?: string;
+  broadcast_at?: string;
+  rooms: BreakoutRoom[];
+  updated_at?: string;
+  my_breakout_room_id?: string;
+  livekit_room?: string;
+  seconds_remaining?: number;
+};
+
 export type JoinResponse = {
   state: string;
   participant_id: string;
@@ -156,14 +177,62 @@ export const api = {
       { host_key: hostKey },
     );
   },
-  roomToken(meetingId: string, participantId: string) {
+  roomToken(meetingId: string, participantId: string, breakoutRoomId?: string) {
     return request<{
       room_token: string;
       media: MediaInfo;
       livekit_mode: string;
+      livekit_room?: string;
+      breakout_room_id?: string;
     }>("POST", `/meetings/${encodeURIComponent(meetingId)}/room-token`, {
       participant_id: participantId,
+      ...(breakoutRoomId ? { breakout_room_id: breakoutRoomId } : {}),
     });
+  },
+  getBreakouts(meetingId: string, participantId?: string) {
+    const q = participantId ? `?participant_id=${encodeURIComponent(participantId)}` : "";
+    return request<BreakoutConfig>(
+      "GET",
+      `/meetings/${encodeURIComponent(meetingId)}/breakouts${q}`,
+    );
+  },
+  putBreakouts(
+    meetingId: string,
+    body: {
+      duration_sec?: number;
+      allow_return?: boolean;
+      rooms: Array<{ id?: string; name: string; assignments: string[]; open?: boolean }>;
+    },
+  ) {
+    return request<BreakoutConfig>("PUT", `/meetings/${encodeURIComponent(meetingId)}/breakouts`, body);
+  },
+  openBreakouts(meetingId: string, durationSec?: number) {
+    return request<BreakoutConfig>(
+      "POST",
+      `/meetings/${encodeURIComponent(meetingId)}/breakouts/open`,
+      durationSec !== undefined ? { duration_sec: durationSec } : {},
+    );
+  },
+  closeBreakouts(meetingId: string, roomId?: string) {
+    return request<BreakoutConfig>(
+      "POST",
+      `/meetings/${encodeURIComponent(meetingId)}/breakouts/close`,
+      roomId ? { room_id: roomId } : {},
+    );
+  },
+  autoAssignBreakouts(meetingId: string, participantIds: string[]) {
+    return request<BreakoutConfig>(
+      "POST",
+      `/meetings/${encodeURIComponent(meetingId)}/breakouts/auto-assign`,
+      { participant_ids: participantIds },
+    );
+  },
+  broadcastBreakouts(meetingId: string, message: string) {
+    return request<BreakoutConfig>(
+      "POST",
+      `/meetings/${encodeURIComponent(meetingId)}/breakouts/broadcast`,
+      { message },
+    );
   },
 };
 

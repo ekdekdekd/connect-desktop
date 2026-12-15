@@ -1,16 +1,25 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type MouseEventHandler,
   type ReactNode,
 } from "react";
-import { api, type JoinContext } from "../api";
+import { api, type BreakoutConfig, type JoinContext } from "../api";
+import { BreakoutPanel } from "./BreakoutPanel";
 import { EMOJI_CATEGORIES } from "./emoji";
 import { useLiveRoom } from "./useLiveRoom";
 
-type SidePanel = "none" | "people" | "chat" | "host" | "info";
+type SidePanel = "none" | "people" | "chat" | "host" | "info" | "breakout";
+type BreakoutRoomDraft = {
+  id?: string;
+  name: string;
+  assignments: string[];
+  open?: boolean;
+};
 
 function Btn({
   children,
@@ -92,12 +101,68 @@ export function RoomView({
   const [allowUnmute, setAllowUnmute] = useState(true);
   const [allowVideo, setAllowVideo] = useState(true);
   const [allowChat, setAllowChat] = useState(true);
+  const [breakout, setBreakout] = useState<BreakoutConfig | null>(null);
+  const [breakoutBusy, setBreakoutBusy] = useState(false);
+  const [breakoutHint, setBreakoutHint] = useState<string | null>(null);
+  const lastBroadcastAt = useRef("");
+  const activeBreakoutRef = useRef(room.activeBreakoutId);
+  const switchBreakoutRef = useRef(room.switchBreakoutRoom);
+  activeBreakoutRef.current = room.activeBreakoutId;
+  switchBreakoutRef.current = room.switchBreakoutRoom;
 
   const filteredPeople = useMemo(() => {
     const q = participantQuery.trim().toLowerCase();
     if (!q) return room.tiles;
     return room.tiles.filter((t) => t.label.toLowerCase().includes(q));
   }, [participantQuery, room.tiles]);
+
+  const breakoutPeople = useMemo(
+    () =>
+      room.tiles.map((t) => ({
+        id: t.kind === "local" ? join.participantId || "local" : t.id,
+        label: t.label,
+      })),
+    [join.participantId, room.tiles],
+  );
+
+  const showBreakoutHint = useCallback((msg: string) => {
+    setBreakoutHint(msg);
+    window.setTimeout(() => setBreakoutHint(null), 3500);
+  }, []);
+
+  const refreshBreakouts = useCallback(async () => {
+    if (!join.meetingId || !join.participantId) return;
+    try {
+      const next = await api.getBreakouts(join.meetingId, join.participantId);
+      setBreakout(next);
+      if (next.broadcast_at && next.broadcast && next.broadcast_at !== lastBroadcastAt.current) {
+        lastBroadcastAt.current = next.broadcast_at;
+        showBreakoutHint(`Host message: ${next.broadcast}`);
+      }
+      const assigned = next.my_breakout_room_id || "";
+      const active = activeBreakoutRef.current || "";
+      if (next.status === "open" && assigned && assigned !== active) {
+        const ok = await switchBreakoutRef.current(assigned);
+        if (ok) showBreakoutHint("Moved to breakout room");
+      } else if (active && (next.status !== "open" || !assigned || assigned !== active)) {
+        const stillOpen = next.rooms.some((r) => r.id === active && r.open);
+        if (next.status !== "open" || !stillOpen) {
+          const ok = await switchBreakoutRef.current("");
+          if (ok) showBreakoutHint("Returned to main session");
+        } else if (!join.isHost && assigned !== active) {
+          await switchBreakoutRef.current(assigned || "");
+        }
+      }
+    } catch {
+      /* soft-fail */
+    }
+  }, [join.isHost, join.meetingId, join.participantId, showBreakoutHint]);
+
+  useEffect(() => {
+    void refreshBreakouts();
+    const id = window.setInterval(() => void refreshBreakouts(), 2000);
+    return () => window.clearInterval(id);
+  }, [refreshBreakouts]);
 
   useEffect(() => {
     const onDoc = () => setMoreOpen(false);
@@ -138,6 +203,130 @@ export function RoomView({
       setClaimHint(e instanceof Error ? e.message : "Could not claim host.");
     } finally {
       setClaimBusy(false);
+    }
+  }
+
+  async function saveBreakouts(
+    rooms: BreakoutRoomDraft[],
+    durationSec: number,
+    allowReturn: boolean,
+  ) {
+    if (!join.isHost) return;
+    setBreakoutBusy(true);
+    try {
+      setBreakout(
+        await api.putBreakouts(join.meetingId, {
+          rooms,
+          duration_sec: durationSec,
+          allow_return: allowReturn,
+        }),
+      );
+    } catch {
+      showBreakoutHint("Could not update breakout rooms.");
+    } finally {
+      setBreakoutBusy(false);
+    }
+  }
+
+  async function openBreakouts(
+    rooms: BreakoutRoomDraft[],
+    durationSec: number,
+    allowReturn: boolean,
+  ) {
+    if (!join.isHost) return;
+    setBreakoutBusy(true);
+    try {
+      await api.putBreakouts(join.meetingId, {
+        rooms,
+        duration_sec: durationSec,
+        allow_return: allowReturn,
+      });
+      setBreakout(await api.openBreakouts(join.meetingId, durationSec));
+      await refreshBreakouts();
+    } catch {
+      showBreakoutHint("Could not open breakout rooms.");
+    } finally {
+      setBreakoutBusy(false);
+    }
+  }
+
+  async function closeAllBreakouts() {
+    if (!join.isHost) return;
+    setBreakoutBusy(true);
+    try {
+      setBreakout(await api.closeBreakouts(join.meetingId));
+      await room.switchBreakoutRoom("");
+    } catch {
+      showBreakoutHint("Could not close breakout rooms.");
+    } finally {
+      setBreakoutBusy(false);
+    }
+  }
+
+  async function closeOneBreakout(roomId: string) {
+    if (!join.isHost) return;
+    setBreakoutBusy(true);
+    try {
+      setBreakout(await api.closeBreakouts(join.meetingId, roomId));
+      if (room.activeBreakoutId === roomId) await room.switchBreakoutRoom("");
+    } catch {
+      showBreakoutHint("Could not close breakout room.");
+    } finally {
+      setBreakoutBusy(false);
+    }
+  }
+
+  async function autoAssignBreakouts(
+    rooms: BreakoutRoomDraft[],
+    durationSec: number,
+    allowReturn: boolean,
+  ) {
+    if (!join.isHost) return;
+    setBreakoutBusy(true);
+    try {
+      await api.putBreakouts(join.meetingId, {
+        rooms,
+        duration_sec: durationSec,
+        allow_return: allowReturn,
+      });
+      const ids = breakoutPeople.map((p) => p.id).filter((id) => id && id !== "local");
+      setBreakout(await api.autoAssignBreakouts(join.meetingId, ids));
+    } catch {
+      showBreakoutHint("Could not auto-assign breakouts.");
+    } finally {
+      setBreakoutBusy(false);
+    }
+  }
+
+  async function broadcastBreakouts(message: string) {
+    if (!join.isHost) return;
+    setBreakoutBusy(true);
+    try {
+      setBreakout(await api.broadcastBreakouts(join.meetingId, message));
+    } catch {
+      showBreakoutHint("Could not broadcast to breakouts.");
+    } finally {
+      setBreakoutBusy(false);
+    }
+  }
+
+  async function joinBreakoutRoom(roomId: string) {
+    setBreakoutBusy(true);
+    try {
+      const ok = await room.switchBreakoutRoom(roomId);
+      showBreakoutHint(ok ? "Moved to breakout room" : "Could not join breakout room.");
+    } finally {
+      setBreakoutBusy(false);
+    }
+  }
+
+  async function returnMainSession() {
+    setBreakoutBusy(true);
+    try {
+      const ok = await room.switchBreakoutRoom("");
+      showBreakoutHint(ok ? "Returned to main session" : "Could not return to main session.");
+    } finally {
+      setBreakoutBusy(false);
     }
   }
 
@@ -652,6 +841,51 @@ export function RoomView({
             </div>
           </aside>
         ) : null}
+
+        {panel === "breakout" ? (
+          <aside
+            className="z-20 flex min-h-0 flex-col border-t border-ekd-ivory/10 bg-room-surface md:border-t-0 md:border-s md:border-ekd-ivory/10"
+            aria-label="Breakout rooms"
+          >
+            <div className="flex items-center justify-between border-b border-ekd-ivory/10 px-3 py-2">
+              <h2 className="m-0 text-sm font-semibold">Breakout rooms</h2>
+              <button
+                type="button"
+                className="text-lg leading-none opacity-70 hover:opacity-100"
+                aria-label="Close breakout rooms"
+                onClick={() => setPanel("none")}
+              >
+                ×
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <BreakoutPanel
+                config={breakout}
+                people={breakoutPeople}
+                busy={breakoutBusy}
+                isHost={!!join.isHost}
+                inBreakout={!!room.activeBreakoutId}
+                onSave={(rooms, durationSec, allowReturn) =>
+                  void saveBreakouts(rooms, durationSec, allowReturn)
+                }
+                onOpen={(rooms, durationSec, allowReturn) =>
+                  void openBreakouts(rooms, durationSec, allowReturn)
+                }
+                onCloseAll={() => void closeAllBreakouts()}
+                onCloseRoom={(roomId) => void closeOneBreakout(roomId)}
+                onAutoAssign={(rooms, durationSec, allowReturn) =>
+                  void autoAssignBreakouts(rooms, durationSec, allowReturn)
+                }
+                onBroadcast={(message) => void broadcastBreakouts(message)}
+                onReturnMain={() => void returnMainSession()}
+                onJoinRoom={(roomId) => void joinBreakoutRoom(roomId)}
+              />
+            </div>
+            {breakoutHint ? (
+              <p className="m-0 border-t border-ekd-ivory/10 px-3 py-2 text-xs opacity-80">{breakoutHint}</p>
+            ) : null}
+          </aside>
+        ) : null}
       </div>
 
       <div
@@ -715,7 +949,7 @@ export function RoomView({
         <div className="relative">
           <Btn
             variant="ghost"
-            aria-pressed={moreOpen || panel === "info"}
+            aria-pressed={moreOpen || panel === "info" || panel === "breakout"}
             aria-haspopup="menu"
             aria-expanded={moreOpen}
             onClick={(e) => {
@@ -742,6 +976,17 @@ export function RoomView({
                 }}
               >
                 Meeting info
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-2 text-start text-sm hover:bg-ekd-ivory/10"
+                onClick={() => {
+                  setMoreOpen(false);
+                  togglePanel("breakout");
+                }}
+              >
+                Breakout rooms
               </button>
               <button
                 type="button"

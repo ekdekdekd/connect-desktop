@@ -79,6 +79,10 @@ export function useLiveRoom(opts: Options) {
   const remoteMuted = useRef(new Map<string, boolean>());
   const remoteCamOff = useRef(new Map<string, boolean>());
   const hands = useRef(new Map<string, boolean>());
+  const mediaUrlRef = useRef(opts.mediaUrl);
+  const switchBusyRef = useRef(false);
+  const [activeBreakoutId, setActiveBreakoutId] = useState("");
+  mediaUrlRef.current = opts.mediaUrl;
 
   const refreshTiles = useCallback(() => {
     const room = roomRef.current;
@@ -417,6 +421,109 @@ export function useLiveRoom(opts: Options) {
     roomRef.current = null;
   }
 
+  const switchBreakoutRoom = useCallback(
+    async (breakoutRoomId: string) => {
+      const nextId = breakoutRoomId || "";
+      if (nextId === (activeBreakoutId || "")) return true;
+      if (!opts.meetingId || !opts.participantId) {
+        setActiveBreakoutId(nextId);
+        return true;
+      }
+      if (opts.mediaMode !== "live" || !mediaUrlRef.current) {
+        setActiveBreakoutId(nextId);
+        return true;
+      }
+      if (switchBusyRef.current) return false;
+      switchBusyRef.current = true;
+      setStatus(nextId ? "Moving to breakout…" : "Returning to main session…");
+      try {
+        const tok = await api.roomToken(
+          opts.meetingId,
+          opts.participantId,
+          nextId || undefined,
+        );
+        try {
+          roomRef.current?.disconnect();
+        } catch {
+          /* ignore */
+        }
+        remoteVideos.current.clear();
+        remoteMuted.current.clear();
+        remoteCamOff.current.clear();
+        hands.current.clear();
+        setChatMessages([]);
+
+        const r = new Room({ adaptiveStream: true, dynacast: true });
+        roomRef.current = r;
+        r.on(RoomEvent.ConnectionStateChanged, (state) => {
+          setStatus(`Connection: ${state}`);
+        });
+        r.on(RoomEvent.TrackSubscribed, attachRemote);
+        r.on(RoomEvent.TrackUnsubscribed, (_t, pub, participant) => {
+          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
+          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
+          refreshTiles();
+        });
+        r.on(RoomEvent.ParticipantConnected, () => refreshTiles());
+        r.on(RoomEvent.ParticipantDisconnected, (p) => {
+          remoteVideos.current.delete(p.identity);
+          hands.current.delete(p.identity);
+          refreshTiles();
+        });
+        r.on(RoomEvent.DataReceived, (payload) => {
+          const wire = decodeWire(payload);
+          if (wire) handleWire(wire);
+        });
+        r.on(RoomEvent.TrackMuted, (pub, participant) => {
+          if (participant.isLocal) return;
+          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
+          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
+          refreshTiles();
+        });
+        r.on(RoomEvent.TrackUnmuted, (pub, participant) => {
+          if (participant.isLocal) return;
+          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, false);
+          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, false);
+          refreshTiles();
+        });
+
+        const url = tok.media?.url || mediaUrlRef.current;
+        await r.connect(normalizeMediaUrl(url), tok.room_token);
+        mediaUrlRef.current = url;
+        try {
+          await r.localParticipant.setMicrophoneEnabled(!muted);
+          await r.localParticipant.setCameraEnabled(!cameraOff);
+        } catch {
+          /* device optional */
+        }
+        const cam = r.localParticipant.getTrackPublication(Track.Source.Camera);
+        if (cam?.track && localVideoRef.current) cam.track.attach(localVideoRef.current);
+        setLive(true);
+        setMediaPending(false);
+        setStatus("Connected");
+        setActiveBreakoutId(nextId);
+        refreshTiles();
+        return true;
+      } catch (err) {
+        setStatus(mediaErrorMessage(err));
+        return false;
+      } finally {
+        switchBusyRef.current = false;
+      }
+    },
+    [
+      activeBreakoutId,
+      attachRemote,
+      cameraOff,
+      handleWire,
+      muted,
+      opts.mediaMode,
+      opts.meetingId,
+      opts.participantId,
+      refreshTiles,
+    ],
+  );
+
   return {
     muted,
     cameraOff,
@@ -447,5 +554,7 @@ export function useLiveRoom(opts: Options) {
     bindLocalVideo,
     bindRemoteVideo,
     leave,
+    activeBreakoutId,
+    switchBreakoutRoom,
   };
 }

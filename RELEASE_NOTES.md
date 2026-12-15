@@ -1,7 +1,10 @@
 # EKD Connect Desktop — release notes
 
-## v0.1.8
+## v0.1.9
 
+- Breakout rooms parity with web: More → Breakout rooms panel, host assign/open/close/broadcast, guest join/return, LiveKit room switch via `/room-token`.
+
+## v0.1.8
 - Harden LiveKit connect: ignore device errors, retry with fresh `/room-token` JWT, clearer SFU/WebRTC status.
 - Room UX parity: Participants, Chat (emoji + nested replies), Share, Host tools, More/Meeting info toolbar.
 
@@ -53,4 +56,5 @@ Use the installers from GitHub Releases. Windows may show SmartScreen **More inf
 ## Updates
 
 In-app updater uses the Tauri minisign feed (`latest.json`). See `docs/signing.md`.
+
 
