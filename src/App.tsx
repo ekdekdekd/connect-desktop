@@ -159,7 +159,7 @@ export default function App() {
       setDisplayName("Host");
       go("prejoin");
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Create failed — is API on :8080?");
+      setError(e instanceof ApiError ? e.message : "Could not create meeting. Try again.");
     } finally {
       setBusy(false);
     }
@@ -184,7 +184,7 @@ export default function App() {
       setJoin(next);
       go(res.state === "admitted" ? "room" : "lobby");
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Join failed — is API on :8080?");
+      setError(e instanceof ApiError ? e.message : "Could not join. Check the meeting link and try again.");
     } finally {
       setBusy(false);
     }
@@ -245,19 +245,16 @@ export default function App() {
               <span className="size-2 rounded-full bg-ekd-light-gold" aria-hidden />
               Connection: Good
             </span>
-            <span className="rounded-full bg-room-elevated px-2.5 py-1 text-sm">
-              LiveKit: {join?.mediaMode ?? "—"}
-            </span>
             {recording ? (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full bg-room-elevated px-2.5 py-1 text-sm"
                 role="status"
               >
                 <span className="size-2 rounded-full bg-ekd-maroon" aria-hidden />
-                Recording on host device
+                Recording on this device
               </span>
             ) : null}
-            <span className="ml-auto opacity-75">Desktop · {join?.meetingId ?? "—"}</span>
+            <span className="ml-auto opacity-75">{join?.meetingId ?? "Meeting"}</span>
           </div>
           <div className="grid place-items-center p-6">
             <div className="grid aspect-video w-full max-w-[720px] place-items-center rounded-[10px] border-2 border-ekd-gold bg-room-elevated p-6 text-center">
@@ -265,8 +262,8 @@ export default function App() {
                 <div className="font-display text-2xl">Active speaker</div>
                 <p className="opacity-80">
                   {join?.mediaMode === "live"
-                    ? "LiveKit JWT ready — attach livekit-client (MSC-033 #2)."
-                    : "Placeholder token until LIVEKIT_* is set on the API."}
+                    ? "You’re in the meeting. Video and audio connect when media is available."
+                    : "You’re in the meeting. Media connects when the host’s room is ready."}
                 </p>
               </div>
             </div>
@@ -320,13 +317,12 @@ export default function App() {
 
           {screen === "home" ? (
             <>
-              <p className="mt-0 text-ekd-charcoal/65">Desktop client · Tauri 2 · Tailwind</p>
               <h1 className="font-display mb-3 text-[clamp(2.4rem,5vw,3.4rem)] leading-none tracking-tight text-ekd-brown">
                 EKD Connect
               </h1>
               <p className="mb-8 max-w-xl text-lg text-ekd-charcoal/80">
                 Where everyone has a place. Start instantly, join with a link, or schedule —
-                same meeting from web, desktop, or phone.
+                same meeting on desktop, web, or phone.
               </p>
               <div className="mb-8 flex flex-wrap gap-3">
                 <Btn variant="primary" disabled={busy} onClick={() => void newMeeting()}>
@@ -388,8 +384,7 @@ export default function App() {
             <Panel>
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Sign in</h1>
               <p className="m-0 text-ekd-charcoal/65">
-                Guests join by link without an account (MTG-002). Dev sessions issue real bearer
-                tokens.
+                Guests can join by link without an account. Sign in to host and manage meetings.
               </p>
               <Field id="email" label="Email">
                 <input
@@ -522,10 +517,10 @@ export default function App() {
             <Panel>
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Lobby</h1>
               <p className="m-0 text-ekd-charcoal/65">
-                Waiting room default for guests (MTG-014). Waiting: {waiting}
+                Waiting room — the host will let you in. Waiting: {waiting}
               </p>
               <Btn variant="primary" disabled={busy} onClick={() => void admitDev()}>
-                {busy ? "Admitting…" : "Admit all (host / dev)"}
+                {busy ? "Admitting…" : "Admit all"}
               </Btn>
             </Panel>
           ) : null}
@@ -534,7 +529,7 @@ export default function App() {
             <Panel>
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">Meeting ended</h1>
               <p className="m-0 text-ekd-charcoal/65">
-                Local recordings stay on the host device in R1.
+                Thanks for joining. Local recordings stay on this device.
               </p>
               <Btn variant="primary" onClick={() => go("home")}>
                 Back to home
@@ -551,11 +546,8 @@ export default function App() {
               </label>
               <label className="flex items-center gap-2">
                 <input type="checkbox" />
-                Desktop notifications (MTG-327)
+                Desktop notifications
               </label>
-              <p className="m-0 text-sm text-ekd-charcoal/65">
-                MSC-033 proof checklist lives in connect-web/docs/proofs/msc-033-tauri.md
-              </p>
               <Btn onClick={() => go("home")}>Done</Btn>
             </Panel>
           ) : null}
