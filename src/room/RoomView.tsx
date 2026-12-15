@@ -1,0 +1,185 @@
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { JoinContext } from "../api";
+import { useLiveRoom } from "./useLiveRoom";
+
+function Btn({
+  children,
+  onClick,
+  variant = "ghost",
+  ...rest
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  variant?: "ghost" | "danger" | "primary";
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const styles =
+    variant === "danger"
+      ? "bg-ekd-maroon text-ekd-ivory border border-ekd-ivory/55"
+      : variant === "primary"
+        ? "bg-ekd-gold text-ekd-charcoal"
+        : "border border-ekd-ivory/25 text-ekd-ivory";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center justify-center rounded-[10px] px-4 py-2.5 font-semibold transition hover:-translate-y-px disabled:opacity-60 ${styles}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function RoomView({
+  join,
+  onLeave,
+}: {
+  join: JoinContext;
+  onLeave: () => void;
+}) {
+  const room = useLiveRoom({
+    mediaMode: join.mediaMode,
+    mediaUrl: join.mediaUrl,
+    roomToken: join.roomToken,
+    displayName: join.displayName,
+    participantId: join.participantId,
+  });
+
+  return (
+    <div className="grid min-h-screen grid-rows-[auto_1fr_auto] bg-room-bg text-ekd-ivory">
+      <div className="flex flex-wrap items-center gap-3 border-b border-ekd-ivory/10 bg-room-surface px-5 py-3">
+        <img
+          src="/ekd-connect.png"
+          alt=""
+          width={32}
+          height={32}
+          className="shrink-0 rounded-md bg-white/95 object-contain p-0.5"
+        />
+        <strong>EKD Connect</strong>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-room-elevated px-2.5 py-1 text-sm">
+          <span
+            className={`size-2 rounded-full ${room.live ? "bg-ekd-light-gold" : "bg-ekd-maroon/80"}`}
+            aria-hidden
+          />
+          {room.status}
+        </span>
+        <span className="ml-auto opacity-75">{join.meetingId}</span>
+      </div>
+
+      <div className="relative grid gap-3 p-4 md:grid-cols-[1fr_minmax(220px,280px)]">
+        <div className="grid content-start gap-3 sm:grid-cols-2">
+          {room.tiles.map((tile) => (
+            <div
+              key={tile.id}
+              className="relative aspect-video overflow-hidden rounded-[10px] border border-ekd-ivory/15 bg-room-elevated"
+            >
+              {tile.kind === "local" ? (
+                <video
+                  ref={room.bindLocalVideo}
+                  className={`h-full w-full object-cover ${tile.cameraOff ? "hidden" : ""}`}
+                  autoPlay
+                  playsInline
+                  muted
+                />
+              ) : (
+                <video
+                  ref={(el) => room.bindRemoteVideo(tile.id, el)}
+                  className={`h-full w-full object-cover ${tile.cameraOff ? "hidden" : ""}`}
+                  autoPlay
+                  playsInline
+                />
+              )}
+              {tile.cameraOff ? (
+                <div className="grid h-full place-items-center text-lg font-semibold opacity-80">
+                  {tile.label}
+                </div>
+              ) : null}
+              <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/45 px-3 py-1.5 text-sm">
+                <span className="truncate">{tile.label}</span>
+                {tile.muted ? <span className="opacity-70">Muted</span> : null}
+                {tile.handUp ? <span aria-label="Hand raised">✋</span> : null}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {room.chatOpen ? (
+          <aside className="flex max-h-[70vh] flex-col rounded-[10px] border border-ekd-ivory/15 bg-room-surface">
+            <div className="border-b border-ekd-ivory/10 px-3 py-2 font-semibold">Chat</div>
+            {room.mediaPending ? (
+              <p className="px-3 py-2 text-sm opacity-70">
+                Messages stay on this device until media is connected.
+              </p>
+            ) : null}
+            <ul className="m-0 flex-1 list-none space-y-2 overflow-y-auto p-3">
+              {room.chatMessages.length === 0 ? (
+                <li className="opacity-60">No messages yet.</li>
+              ) : (
+                room.chatMessages.map((m) => (
+                  <li key={m.id}>
+                    <strong className="text-ekd-light-gold">{m.name}</strong>
+                    <div className="text-sm">{m.text}</div>
+                  </li>
+                ))
+              )}
+            </ul>
+            <form
+              className="flex gap-2 border-t border-ekd-ivory/10 p-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void room.sendChat();
+              }}
+            >
+              <input
+                className="min-w-0 flex-1 rounded-md border border-ekd-ivory/20 bg-room-elevated px-3 py-2 text-ekd-ivory"
+                value={room.chatDraft}
+                onChange={(e) => room.setChatDraft(e.target.value)}
+                placeholder="Message everyone"
+                aria-label="Chat message"
+              />
+              <Btn variant="primary" type="submit">
+                Send
+              </Btn>
+            </form>
+          </aside>
+        ) : null}
+      </div>
+
+      <div
+        className="flex flex-wrap justify-center gap-2 border-t border-ekd-ivory/10 bg-room-surface px-5 py-4 pb-6"
+        role="toolbar"
+        aria-label="Meeting controls"
+      >
+        <Btn variant="ghost" aria-pressed={room.muted} onClick={() => void room.toggleMute()}>
+          {room.muted ? "Unmute" : "Mute"}
+        </Btn>
+        <Btn
+          variant="ghost"
+          aria-pressed={room.cameraOff}
+          onClick={() => void room.toggleCamera()}
+        >
+          {room.cameraOff ? "Camera on" : "Camera off"}
+        </Btn>
+        <Btn variant="ghost" aria-pressed={room.handUp} onClick={() => void room.toggleHand()}>
+          {room.handUp ? "Lower hand" : "Raise hand"}
+        </Btn>
+        <Btn
+          variant="ghost"
+          aria-pressed={room.chatOpen}
+          onClick={() => room.setChatOpen((v) => !v)}
+        >
+          Chat
+        </Btn>
+        <Btn
+          variant="danger"
+          onClick={() => {
+            room.leave();
+            onLeave();
+          }}
+        >
+          Leave
+        </Btn>
+      </div>
+    </div>
+  );
+}

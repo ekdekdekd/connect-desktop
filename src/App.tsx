@@ -26,8 +26,9 @@ import { formatBytes, describeLastCheck, formatCheckTime } from "./services/upda
 import { useUpdater } from "./services/updater";
 import { APP_VERSION } from "./version";
 import { joinErrorMessage } from "./joinErrors";
+import { RoomView } from "./room/RoomView";
 
-const NAV: Screen[] = ["home", "join", "schedule", "settings"];
+const NAV = ["home", "join", "schedule", "settings"] as const satisfies readonly Screen[];
 
 const NAV_KEYS: Record<(typeof NAV)[number], "nav.home" | "nav.join" | "nav.schedule" | "nav.settings"> = {
   home: "nav.home",
@@ -113,10 +114,6 @@ function BrandMark({ size = 44 }: { size?: number }) {
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
-  const [muted, setMuted] = useState(true);
-  const [cameraOff, setCameraOff] = useState(true);
-  const [hand, setHand] = useState(false);
-  const [recording, setRecording] = useState(false);
   const [join, setJoin] = useState<JoinContext | null>(null);
   const [meetingInput, setMeetingInput] = useState("");
   const [passcode, setPasscode] = useState("");
@@ -424,77 +421,14 @@ export default function App() {
         </header>
       ) : null}
 
-      {immersive ? (
-        <div className="grid min-h-screen grid-rows-[auto_1fr_auto] bg-room-bg text-ekd-ivory">
-          <div className="flex flex-wrap items-center gap-3 border-b border-ekd-ivory/10 bg-room-surface px-5 py-3">
-            <BrandMark size={32} />
-            <strong>EKD Connect</strong>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-room-elevated px-2.5 py-1 text-sm">
-              <span className="size-2 rounded-full bg-ekd-light-gold" aria-hidden />
-              Connection: Good
-            </span>
-            {recording ? (
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full bg-room-elevated px-2.5 py-1 text-sm"
-                role="status"
-              >
-                <span className="size-2 rounded-full bg-ekd-maroon" aria-hidden />
-                Recording on this device
-              </span>
-            ) : null}
-            <span className="ml-auto opacity-75">{join?.meetingId ?? "Meeting"}</span>
-          </div>
-          <div className="grid place-items-center p-6">
-            <div className="grid aspect-video w-full max-w-[720px] place-items-center rounded-[10px] border-2 border-ekd-gold bg-room-elevated p-6 text-center">
-              <div>
-                <div className="font-display text-2xl">Active speaker</div>
-                <p className="opacity-80">
-                  {join?.mediaMode === "live"
-                    ? "You’re in the meeting. Video and audio connect when media is available."
-                    : "You’re in the meeting. Media connects when the host’s room is ready."}
-                </p>
-              </div>
-            </div>
-          </div>
-          <div
-            className="flex flex-wrap justify-center gap-2 border-t border-ekd-ivory/10 bg-room-surface px-5 py-4 pb-6"
-            role="toolbar"
-            aria-label="Meeting controls"
-          >
-            <Btn variant="ghost" aria-pressed={muted} onClick={() => setMuted((v) => !v)}>
-              {muted ? "Unmute" : "Mute"}
-            </Btn>
-            <Btn
-              variant="ghost"
-              aria-pressed={cameraOff}
-              onClick={() => setCameraOff((v) => !v)}
-            >
-              {cameraOff ? "Camera on" : "Camera off"}
-            </Btn>
-            <Btn variant="ghost">Share</Btn>
-            <Btn variant="ghost" aria-pressed={hand} onClick={() => setHand((v) => !v)}>
-              {hand ? "Lower hand" : "Raise hand"}
-            </Btn>
-            <Btn variant="ghost">Chat</Btn>
-            <Btn variant="ghost">People</Btn>
-            <Btn
-              variant="ghost"
-              aria-pressed={recording}
-              onClick={() => setRecording((v) => !v)}
-            >
-              {recording ? "Stop recording" : "Record"}
-            </Btn>
-            <Btn
-              variant="danger"
-              onClick={() => {
-                setJoin(null);
-                go("after");
-              }}
-            >
-              Leave
-            </Btn>
-          </div>
-        </div>
+      {immersive && join ? (
+        <RoomView
+          join={join}
+          onLeave={() => {
+            setJoin(null);
+            go("after");
+          }}
+        />
       ) : (
         <main className="mx-auto w-full max-w-[1100px] flex-1 px-5 py-8 pb-12">
           {error && screen !== "home" && screen !== "auth" ? (
