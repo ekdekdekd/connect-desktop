@@ -1,5 +1,11 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.10
+
+- Restore the official 3-person EKD Connect swoosh on the app, window, and NSIS installer icons (replaces the mistaken teal/gold mark).
+- Keep local camera preview available when media connection fails; show device permission errors separately.
+- Make chat URLs clickable and label quoted messages as replies to make thread context clearer.
+
 ## v0.1.9
 
 - Breakout rooms parity with web: More → Breakout rooms panel, host assign/open/close/broadcast, guest join/return, LiveKit room switch via `/room-token`.

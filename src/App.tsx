@@ -576,7 +576,7 @@ export default function App() {
                     src="/ekd-connect.png"
                     alt="EKD Connect"
                     width={360}
-                    height={360}
+                    height={240}
                     className="relative z-[1] h-auto w-[min(100%,360px)] drop-shadow-[0_28px_70px_rgba(0,0,0,0.5)]"
                   />
                 </div>

@@ -47,15 +47,15 @@ function mediaErrorMessage(err: unknown): string {
     return "WebRTC unavailable in this window. Update WebView2 / Windows, then rejoin.";
   }
   if (lower.includes("401") || lower.includes("unauthorized") || lower.includes("permission")) {
-    return "Media auth failed. Rejoin to refresh the LiveKit token (check LIVEKIT_* on API).";
+    return "Media server rejected the room token. Rejoin to refresh it; check LiveKit credentials if this persists.";
   }
   if (lower.includes("timeout") || lower.includes("network") || lower.includes("failed to fetch")) {
-    return "Could not reach media SFU. Check wss://media.connect.ekddigital.com / network.";
+    return "Could not reach the media server. Check the network or firewall, then rejoin to retry.";
   }
-  if (raw && raw.length < 160) {
-    return `Could not connect media: ${raw}`;
+  if (raw) {
+    return `Could not connect media: ${raw.slice(0, 140)}`;
   }
-  return "Could not connect media. Check LIVEKIT_* / self-hosted SFU.";
+  return "Could not connect to the media server. Check the network or rejoin to refresh the room token.";
 }
 
 export function useLiveRoom(opts: Options) {
@@ -73,8 +73,14 @@ export function useLiveRoom(opts: Options) {
   const [chatReplyTo, setChatReplyTo] = useState<ChatReplyTo | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [emojiCategory, setEmojiCategory] = useState<string>("smileys");
+  const [cameraPreviewError, setCameraPreviewError] = useState<string | null>(null);
+  const [microphoneError, setMicrophoneError] = useState<string | null>(null);
   const roomRef = useRef<Room | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const localPreviewRef = useRef<MediaStream | null>(null);
+  const previewRequestRef = useRef(0);
+  const cameraOffRef = useRef(cameraOff);
+  const mutedRef = useRef(muted);
   const remoteVideos = useRef(new Map<string, HTMLVideoElement>());
   const remoteMuted = useRef(new Map<string, boolean>());
   const remoteCamOff = useRef(new Map<string, boolean>());
@@ -83,6 +89,8 @@ export function useLiveRoom(opts: Options) {
   const switchBusyRef = useRef(false);
   const [activeBreakoutId, setActiveBreakoutId] = useState("");
   mediaUrlRef.current = opts.mediaUrl;
+  cameraOffRef.current = cameraOff;
+  mutedRef.current = muted;
 
   const refreshTiles = useCallback(() => {
     const room = roomRef.current;
@@ -110,6 +118,61 @@ export function useLiveRoom(opts: Options) {
     }
     setTiles(next);
   }, [cameraOff, handUp, muted, opts.displayName]);
+
+  const stopLocalPreview = useCallback(() => {
+    previewRequestRef.current++;
+    const preview = localPreviewRef.current;
+    if (!preview) return;
+    preview.getTracks().forEach((track) => track.stop());
+    localPreviewRef.current = null;
+    if (localVideoRef.current?.srcObject === preview) {
+      localVideoRef.current.srcObject = null;
+    }
+  }, []);
+
+  const startLocalPreview = useCallback(
+    async (enabled: boolean) => {
+      if (!enabled) {
+        stopLocalPreview();
+        setCameraPreviewError(null);
+        return;
+      }
+      const requestId = ++previewRequestRef.current;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraPreviewError("Local camera preview is unavailable in this window.");
+        return;
+      }
+      try {
+        if (!localPreviewRef.current) {
+          const preview = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+          if (requestId !== previewRequestRef.current) {
+            preview.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          localPreviewRef.current = preview;
+        }
+        const video = localVideoRef.current;
+        if (video && localPreviewRef.current) {
+          video.srcObject = localPreviewRef.current;
+          await video.play();
+        }
+        if (requestId !== previewRequestRef.current) return;
+        setCameraPreviewError(null);
+      } catch (error) {
+        if (requestId !== previewRequestRef.current) return;
+        stopLocalPreview();
+        setCameraPreviewError(
+          error instanceof Error && error.name === "NotAllowedError"
+            ? "Camera access was denied. Allow camera access to preview video."
+            : "Camera preview is unavailable. Check the camera and its permissions.",
+        );
+      }
+    },
+    [stopLocalPreview],
+  );
 
   const attachRemote = useCallback(
     (track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
@@ -160,6 +223,7 @@ export function useLiveRoom(opts: Options) {
         setMediaPending(true);
         setStatus("Media connects when the self-hosted LiveKit server is configured.");
         refreshTiles();
+        void startLocalPreview(!cameraOffRef.current);
         return;
       }
 
@@ -200,14 +264,24 @@ export function useLiveRoom(opts: Options) {
       const connectOnce = async (url: string, token: string) => {
         const active = roomRef.current;
         if (!active) throw new Error("Media room missing");
+        stopLocalPreview();
         await active.connect(normalizeMediaUrl(url), token);
         if (cancelled) return;
-        // Device toggles must not look like SFU failures.
         try {
-          await active.localParticipant.setMicrophoneEnabled(!(opts.preferMuted ?? true));
-          await active.localParticipant.setCameraEnabled(!(opts.preferCameraOff ?? true));
+          await active.localParticipant.setMicrophoneEnabled(!mutedRef.current);
+          setMicrophoneError(null);
         } catch {
-          /* permissions / device absent — still connected */
+          mutedRef.current = true;
+          setMuted(true);
+          setMicrophoneError("Microphone could not start. Check the microphone and its permissions.");
+        }
+        try {
+          await active.localParticipant.setCameraEnabled(!cameraOffRef.current);
+          setCameraPreviewError(null);
+        } catch {
+          cameraOffRef.current = true;
+          setCameraOff(true);
+          setCameraPreviewError("Camera could not start. Check the camera and its permissions.");
         }
         if (cancelled) return;
         const cam = active.localParticipant.getTrackPublication(Track.Source.Camera);
@@ -215,6 +289,7 @@ export function useLiveRoom(opts: Options) {
         setLive(true);
         setMediaPending(false);
         setStatus("Connected");
+        setCameraPreviewError(null);
         refreshTiles();
       };
 
@@ -254,6 +329,7 @@ export function useLiveRoom(opts: Options) {
           setLive(false);
           setMediaPending(true);
           setStatus(mediaErrorMessage(firstErr));
+          void startLocalPreview(!cameraOffRef.current);
           refreshTiles();
         }
       }
@@ -263,6 +339,7 @@ export function useLiveRoom(opts: Options) {
       cancelled = true;
       roomRef.current?.disconnect();
       roomRef.current = null;
+      stopLocalPreview();
     };
   }, [
     attachRemote,
@@ -275,6 +352,8 @@ export function useLiveRoom(opts: Options) {
     opts.preferMuted,
     opts.roomToken,
     refreshTiles,
+    startLocalPreview,
+    stopLocalPreview,
   ]);
 
   useEffect(() => {
@@ -283,17 +362,37 @@ export function useLiveRoom(opts: Options) {
 
   async function toggleMute() {
     const next = !muted;
+    mutedRef.current = next;
     setMuted(next);
-    if (roomRef.current) await roomRef.current.localParticipant.setMicrophoneEnabled(!next);
+    if (roomRef.current && live) {
+      try {
+        await roomRef.current.localParticipant.setMicrophoneEnabled(!next);
+        setMicrophoneError(null);
+      } catch {
+        mutedRef.current = true;
+        setMuted(true);
+        setMicrophoneError("Microphone could not start. Check the microphone and its permissions.");
+      }
+    }
   }
 
   async function toggleCamera() {
     const next = !cameraOff;
+    cameraOffRef.current = next;
     setCameraOff(next);
-    if (roomRef.current) {
-      await roomRef.current.localParticipant.setCameraEnabled(!next);
+    if (roomRef.current && live) {
+      try {
+        await roomRef.current.localParticipant.setCameraEnabled(!next);
+        setCameraPreviewError(null);
+      } catch {
+        cameraOffRef.current = true;
+        setCameraOff(true);
+        setCameraPreviewError("Camera could not start. Check the camera and its permissions.");
+      }
       const cam = roomRef.current.localParticipant.getTrackPublication(Track.Source.Camera);
       if (cam?.track && localVideoRef.current) cam.track.attach(localVideoRef.current);
+    } else {
+      await startLocalPreview(!next);
     }
   }
 
@@ -396,10 +495,16 @@ export function useLiveRoom(opts: Options) {
 
   function bindLocalVideo(el: HTMLVideoElement | null) {
     localVideoRef.current = el;
-    const room = roomRef.current;
-    if (!el || !room) return;
-    const cam = room.localParticipant.getTrackPublication(Track.Source.Camera);
-    if (cam?.track) cam.track.attach(el);
+    if (!el) return;
+    const cam = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera);
+    if (cam?.track) {
+      cam.track.attach(el);
+    } else if (localPreviewRef.current) {
+      el.srcObject = localPreviewRef.current;
+      void el.play().catch((error: unknown) => {
+        console.error("Could not play local camera preview", error);
+      });
+    }
   }
 
   function bindRemoteVideo(id: string, el: HTMLVideoElement | null) {
@@ -419,6 +524,7 @@ export function useLiveRoom(opts: Options) {
   function leave() {
     roomRef.current?.disconnect();
     roomRef.current = null;
+    stopLocalPreview();
   }
 
   const switchBreakoutRoom = useCallback(
@@ -488,13 +594,24 @@ export function useLiveRoom(opts: Options) {
         });
 
         const url = tok.media?.url || mediaUrlRef.current;
+        stopLocalPreview();
         await r.connect(normalizeMediaUrl(url), tok.room_token);
         mediaUrlRef.current = url;
         try {
-          await r.localParticipant.setMicrophoneEnabled(!muted);
-          await r.localParticipant.setCameraEnabled(!cameraOff);
+          await r.localParticipant.setMicrophoneEnabled(!mutedRef.current);
+          setMicrophoneError(null);
         } catch {
-          /* device optional */
+          mutedRef.current = true;
+          setMuted(true);
+          setMicrophoneError("Microphone could not start. Check the microphone and its permissions.");
+        }
+        try {
+          await r.localParticipant.setCameraEnabled(!cameraOffRef.current);
+          setCameraPreviewError(null);
+        } catch {
+          cameraOffRef.current = true;
+          setCameraOff(true);
+          setCameraPreviewError("Camera could not start. Check the camera and its permissions.");
         }
         const cam = r.localParticipant.getTrackPublication(Track.Source.Camera);
         if (cam?.track && localVideoRef.current) cam.track.attach(localVideoRef.current);
@@ -506,6 +623,9 @@ export function useLiveRoom(opts: Options) {
         return true;
       } catch (err) {
         setStatus(mediaErrorMessage(err));
+        setLive(false);
+        setMediaPending(true);
+        void startLocalPreview(!cameraOffRef.current);
         return false;
       } finally {
         switchBusyRef.current = false;
@@ -514,19 +634,21 @@ export function useLiveRoom(opts: Options) {
     [
       activeBreakoutId,
       attachRemote,
-      cameraOff,
       handleWire,
-      muted,
       opts.mediaMode,
       opts.meetingId,
       opts.participantId,
       refreshTiles,
+      startLocalPreview,
+      stopLocalPreview,
     ],
   );
 
   return {
     muted,
     cameraOff,
+    cameraPreviewError,
+    microphoneError,
     handUp,
     sharing,
     live,

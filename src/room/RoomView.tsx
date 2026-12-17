@@ -10,6 +10,7 @@ import {
 } from "react";
 import { api, type BreakoutConfig, type JoinContext } from "../api";
 import { BreakoutPanel } from "./BreakoutPanel";
+import { ChatMessageText } from "./ChatMessageText";
 import { EMOJI_CATEGORIES } from "./emoji";
 import { useLiveRoom } from "./useLiveRoom";
 
@@ -359,14 +360,27 @@ export function RoomView({
         }`}
       >
         <div className="min-h-0 overflow-auto p-4">
-          {room.mediaPending ? (
-            <div
-              className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100"
-              role="status"
-            >
-              {room.status.startsWith("Could not") || room.status.startsWith("WebRTC") || room.status.startsWith("Media auth")
-                ? room.status
-                : "Could not connect to media. Local preview and controls remain available — leave and rejoin to retry."}
+          {room.mediaPending || room.cameraPreviewError || room.microphoneError ? (
+            <div className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100">
+              {room.mediaPending ? (
+                <p className="m-0" role="status">
+                  {room.status.startsWith("Could not") ||
+                  room.status.startsWith("WebRTC") ||
+                  room.status.startsWith("Media server rejected")
+                    ? room.status
+                    : "Could not connect to media. Local preview and controls remain available — leave and rejoin to retry."}
+                </p>
+              ) : null}
+              {room.cameraPreviewError ? (
+                <p className="m-0 mt-1 text-xs text-amber-200/80" role="alert">
+                  {room.cameraPreviewError}
+                </p>
+              ) : null}
+              {room.microphoneError ? (
+                <p className="m-0 mt-1 text-xs text-amber-200/80" role="alert">
+                  {room.microphoneError}
+                </p>
+              ) : null}
             </div>
           ) : null}
           <div className="grid content-start gap-3 sm:grid-cols-2">
@@ -567,18 +581,22 @@ export function RoomView({
                     {m.replyTo ? (
                       <button
                         type="button"
-                        className="block w-full rounded-md border border-ekd-ivory/10 border-s-[3px] border-s-ekd-gold bg-ekd-ivory/5 px-2.5 py-1.5 text-start text-xs"
+                        className="block w-full rounded-md border border-ekd-ivory/10 border-s-[3px] border-s-ekd-gold bg-ekd-ivory/5 px-2.5 py-1.5 text-start text-xs hover:bg-ekd-ivory/10"
                         onClick={() =>
                           document
                             .getElementById(`chat-${m.replyTo?.id}`)
                             ?.scrollIntoView({ behavior: "smooth", block: "nearest" })
                         }
                       >
-                        <div className="font-semibold text-ekd-gold/90">{m.replyTo.name}</div>
+                        <div className="font-semibold text-ekd-gold/90">
+                          Replying to {m.replyTo.name}
+                        </div>
                         <div className="truncate opacity-75">{m.replyTo.text}</div>
                       </button>
                     ) : null}
-                    <div className="text-sm leading-snug">{m.text}</div>
+                    <div className="whitespace-pre-wrap break-words text-sm leading-snug">
+                      <ChatMessageText text={m.text} />
+                    </div>
                   </li>
                 ))
               )}
