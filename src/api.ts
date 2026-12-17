@@ -116,6 +116,9 @@ export const api = {
       { email, password, display_name: displayName },
     );
   },
+  getSession() {
+    return request<{ user: { display_name: string } }>("GET", "/sessions/me");
+  },
   deleteSession() {
     return request<void>("DELETE", "/sessions/me");
   },

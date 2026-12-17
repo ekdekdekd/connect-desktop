@@ -12,6 +12,7 @@ import { api, type BreakoutConfig, type JoinContext } from "../api";
 import { BreakoutPanel } from "./BreakoutPanel";
 import { ChatMessageText } from "./ChatMessageText";
 import { EMOJI_CATEGORIES } from "./emoji";
+import { calculateGalleryLayout } from "./galleryLayout";
 import { useLiveRoom } from "./useLiveRoom";
 
 type SidePanel = "none" | "people" | "chat" | "host" | "info" | "breakout";
@@ -105,11 +106,44 @@ export function RoomView({
   const [breakout, setBreakout] = useState<BreakoutConfig | null>(null);
   const [breakoutBusy, setBreakoutBusy] = useState(false);
   const [breakoutHint, setBreakoutHint] = useState<string | null>(null);
+  const [gallerySize, setGallerySize] = useState({ width: 0, height: 0 });
+  const [galleryPage, setGalleryPage] = useState(0);
+  const galleryViewportRef = useRef<HTMLDivElement>(null);
   const lastBroadcastAt = useRef("");
   const activeBreakoutRef = useRef(room.activeBreakoutId);
   const switchBreakoutRef = useRef(room.switchBreakoutRoom);
   activeBreakoutRef.current = room.activeBreakoutId;
   switchBreakoutRef.current = room.switchBreakoutRoom;
+
+  useEffect(() => {
+    const viewport = galleryViewportRef.current;
+    if (!viewport) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      setGallerySize({
+        width: entry.contentRect.width,
+        height: entry.contentRect.height,
+      });
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
+  const galleryLayout = useMemo(
+    () => calculateGalleryLayout(room.tiles.length, gallerySize.width, gallerySize.height),
+    [gallerySize.height, gallerySize.width, room.tiles.length],
+  );
+  const galleryPageCount = Math.max(1, Math.ceil(room.tiles.length / galleryLayout.pageSize));
+  const currentGalleryPage = Math.min(galleryPage, galleryPageCount - 1);
+  const visibleTiles = room.tiles.slice(
+    currentGalleryPage * galleryLayout.pageSize,
+    (currentGalleryPage + 1) * galleryLayout.pageSize,
+  );
+
+  useEffect(() => {
+    setGalleryPage((page) => Math.min(page, galleryPageCount - 1));
+  }, [galleryPageCount]);
 
   const filteredPeople = useMemo(() => {
     const q = participantQuery.trim().toLowerCase();
@@ -359,7 +393,7 @@ export function RoomView({
           sidebarOpen ? "md:grid-cols-[minmax(0,1fr)_minmax(260px,22rem)]" : "grid-cols-1"
         }`}
       >
-        <div className="min-h-0 overflow-auto p-4">
+        <div className="flex min-h-0 flex-col overflow-hidden p-4">
           {room.mediaPending || room.cameraPreviewError || room.microphoneError ? (
             <div className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100">
               {room.mediaPending ? (
@@ -383,11 +417,18 @@ export function RoomView({
               ) : null}
             </div>
           ) : null}
-          <div className="grid content-start gap-3 sm:grid-cols-2">
-            {room.tiles.map((tile) => (
+          <div
+            ref={galleryViewportRef}
+            className="grid min-h-0 flex-1 place-content-center place-items-center gap-3 overflow-hidden"
+            style={{
+              gridTemplateColumns: `repeat(${galleryLayout.columns}, ${galleryLayout.tileWidth}px)`,
+              gridAutoRows: `${galleryLayout.tileHeight}px`,
+            }}
+          >
+            {visibleTiles.map((tile) => (
               <div
                 key={tile.id}
-                className="relative aspect-video overflow-hidden rounded-[10px] border border-ekd-ivory/15 bg-room-elevated"
+                className="relative h-full w-full place-self-center overflow-hidden rounded-[10px] border border-ekd-ivory/15 bg-room-elevated"
               >
                 {tile.kind === "local" ? (
                   <video
@@ -415,14 +456,39 @@ export function RoomView({
                     </span>
                   </div>
                 ) : null}
-                <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/45 px-3 py-1.5 text-sm">
-                  <span className="truncate">{tile.label}</span>
+                <div className="absolute inset-x-0 bottom-0 flex min-h-10 items-center justify-center gap-2 bg-black/45 px-3 py-1.5 text-center text-sm">
+                  <span className="min-w-0 max-w-[75%] truncate text-center">{tile.label}</span>
                   {tile.muted ? <span className="opacity-70">Muted</span> : null}
                   {tile.handUp ? <span aria-label="Hand raised">✋</span> : null}
                 </div>
               </div>
             ))}
           </div>
+          {galleryPageCount > 1 ? (
+            <nav className="flex shrink-0 items-center justify-center gap-3 pt-3" aria-label="Gallery pages">
+              <Btn
+                className="px-3 py-1.5"
+                disabled={currentGalleryPage === 0}
+                onClick={() => setGalleryPage((page) => Math.max(0, page - 1))}
+                aria-label="Previous gallery page"
+              >
+                Previous
+              </Btn>
+              <span className="text-sm opacity-80" aria-live="polite">
+                {currentGalleryPage * galleryLayout.pageSize + 1}–
+                {Math.min((currentGalleryPage + 1) * galleryLayout.pageSize, room.tiles.length)} of{" "}
+                {room.tiles.length}
+              </span>
+              <Btn
+                className="px-3 py-1.5"
+                disabled={currentGalleryPage >= galleryPageCount - 1}
+                onClick={() => setGalleryPage((page) => Math.min(galleryPageCount - 1, page + 1))}
+                aria-label="Next gallery page"
+              >
+                Next
+              </Btn>
+            </nav>
+          ) : null}
         </div>
 
         {panel === "people" ? (

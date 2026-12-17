@@ -29,6 +29,11 @@ import { useUpdater } from "./services/updater";
 import { APP_VERSION } from "./version";
 import { joinErrorMessage } from "./joinErrors";
 import { RoomView } from "./room/RoomView";
+import {
+  getRememberedDisplayName,
+  normalizeDisplayName,
+  rememberDisplayName,
+} from "./displayName";
 
 const NAV = ["home", "join", "schedule", "settings"] as const satisfies readonly Screen[];
 
@@ -119,7 +124,14 @@ export default function App() {
   const [join, setJoin] = useState<JoinContext | null>(null);
   const [meetingInput, setMeetingInput] = useState("");
   const [passcode, setPasscode] = useState("");
-  const [displayName, setDisplayName] = useState("Guest");
+  const [signedIn, setSignedIn] = useState(!!getAccessToken());
+  const [displayName, setDisplayName] = useState(() =>
+    getAccessToken() ? "" : getRememberedDisplayName(),
+  );
+  const [accountName, setAccountName] = useState("");
+  const [profileNameLoading, setProfileNameLoading] = useState(!!getAccessToken());
+  const [profileNameError, setProfileNameError] = useState("");
+  const [authDisplayName, setAuthDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -127,7 +139,6 @@ export default function App() {
   const [waiting, setWaiting] = useState(0);
   const [isHost, setIsHost] = useState(false);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [signedIn, setSignedIn] = useState(!!getAccessToken());
   const [locale, setLocaleState] = useState<Locale>("en");
   const [showStartDialog, setShowStartDialog] = useState(false);
   const [meetingIdMode, setMeetingIdMode] = useState<"generate" | "pmi">("generate");
@@ -158,6 +169,8 @@ export default function App() {
         const token = parseAuthDeepLink(raw);
         if (!token) continue;
         setAccessToken(token);
+        setDisplayName("");
+        setProfileNameLoading(true);
         setSignedIn(true);
         setError("");
         go("home");
@@ -185,6 +198,48 @@ export default function App() {
 
   useEffect(() => {
     if (!signedIn || !getAccessToken()) {
+      setAccountName("");
+      setProfileNameError("");
+      setProfileNameLoading(false);
+      setDisplayName(getRememberedDisplayName());
+      return;
+    }
+
+    let active = true;
+    setProfileNameLoading(true);
+    setProfileNameError("");
+    void api
+      .getSession()
+      .then(({ user }) => {
+        if (!active) return;
+        const name = normalizeDisplayName(user.display_name, "");
+        setAccountName(name);
+        setDisplayName((current) =>
+          current.trim() ? current : name || getRememberedDisplayName(),
+        );
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setProfileNameError(
+          cause instanceof ApiError
+            ? `Could not load your account name: ${cause.message}`
+            : "Could not load your account name. Review the display name before joining.",
+        );
+        setDisplayName((current) =>
+          current.trim() ? current : getRememberedDisplayName(),
+        );
+      })
+      .finally(() => {
+        if (active) setProfileNameLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [signedIn]);
+
+  useEffect(() => {
+    if (!signedIn || !getAccessToken()) {
       setMeetings([]);
       setPmiDisplay("");
       return;
@@ -198,6 +253,11 @@ export default function App() {
       .then((room) => setPmiDisplay(room.meeting_id_display || room.meeting.id))
       .catch(() => setPmiDisplay(""));
   }, [screen, signedIn]);
+
+  const defaultMeetingName = normalizeDisplayName(
+    displayName,
+    accountName || getRememberedDisplayName(),
+  );
 
   useEffect(() => {
     if (screen !== "lobby" || !join?.meetingId || !join.participantId) return;
@@ -238,8 +298,15 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const res = await api.createSession(email, password, displayName || undefined);
+      const res = await api.createSession(email, password, authDisplayName || undefined);
       setAccessToken(res.access_token);
+      setAccountName(normalizeDisplayName(res.user.display_name, ""));
+      setDisplayName(
+        normalizeDisplayName(
+          res.user.display_name,
+          authDisplayName || getRememberedDisplayName(),
+        ),
+      );
       setSignedIn(true);
       go("home");
     } catch (e) {
@@ -305,8 +372,7 @@ export default function App() {
       const mt = await api.createMeeting("Instant meeting", false, undefined, {
         meetingIdMode: mode,
       });
-      setJoin({ meetingId: mt.id, displayName: "Host", participantId: "" });
-      setDisplayName("Host");
+      setJoin({ meetingId: mt.id, displayName: defaultMeetingName, participantId: "" });
       setShowStartDialog(false);
       go("prejoin");
     } catch (e) {
@@ -325,10 +391,13 @@ export default function App() {
         setError("Enter a meeting link or ID.");
         return;
       }
-      const res = await api.joinMeeting(meetingId, displayName, passcode || undefined);
+      const participantName = normalizeDisplayName(displayName, defaultMeetingName);
+      const res = await api.joinMeeting(meetingId, participantName, passcode || undefined);
+      if (!signedIn) rememberDisplayName(participantName);
+      setDisplayName(participantName);
       const next: JoinContext = {
         meetingId,
-        displayName,
+        displayName: participantName,
         participantId: res.participant_id,
         passcode: passcode || undefined,
         roomToken: res.room_token,
@@ -619,9 +688,10 @@ export default function App() {
                             onClick={() => {
                               setJoin({
                                 meetingId: m.id,
-                                displayName: "Guest",
+                                displayName: defaultMeetingName,
                                 participantId: "",
                               });
+                              setDisplayName(defaultMeetingName);
                               go("prejoin");
                             }}
                           >
@@ -691,8 +761,8 @@ export default function App() {
                 <input
                   id="display"
                   className={inputClass}
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
+                  value={authDisplayName}
+                  onChange={(e) => setAuthDisplayName(e.target.value)}
                 />
               </Field>
               {error ? (
@@ -757,10 +827,11 @@ export default function App() {
                       if (!passcode && pwd) setPasscode(pwd);
                       setJoin({
                         meetingId,
-                        displayName: "Guest",
+                        displayName: defaultMeetingName,
                         participantId: "",
                         passcode: pwd,
                       });
+                      setDisplayName(defaultMeetingName);
                       go("prejoin");
                     }}
                   >
@@ -919,8 +990,21 @@ export default function App() {
                   className={inputClass}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
+                  onBlur={() => {
+                    if (!displayName.trim()) setDisplayName(defaultMeetingName);
+                  }}
+                  placeholder="Connect User"
                 />
               </Field>
+              {profileNameError ? (
+                <p className="m-0 text-sm text-ekd-maroon" role="status">
+                  {profileNameError}
+                </p>
+              ) : profileNameLoading ? (
+                <p className="m-0 text-sm text-ekd-charcoal/65" role="status">
+                  Loading your account name…
+                </p>
+              ) : null}
               <Field id="prejoin-pass" label={t("join.passcode")}>
                 <input
                   id="prejoin-pass"
@@ -949,7 +1033,11 @@ export default function App() {
               </div>
               {error ? <p className="m-0 text-sm text-ekd-maroon" role="alert">{error}</p> : null}
               <div className="flex flex-wrap gap-3">
-                <Btn variant="primary" disabled={busy} onClick={() => void doJoin()}>
+                <Btn
+                  variant="primary"
+                  disabled={busy || profileNameLoading}
+                  onClick={() => void doJoin()}
+                >
                   {busy ? "Joining…" : "Join"}
                 </Btn>
                 <Btn onClick={() => go("join")}>Back</Btn>

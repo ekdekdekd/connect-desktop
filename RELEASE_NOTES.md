@@ -1,5 +1,11 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.11
+
+- Adapt the meeting gallery to the available space and paginate participants when they cannot all fit.
+- Center gallery tiles and participant names within the available gallery area.
+- Use the signed-in account name by default; remember guest names locally and use “Connect User” when no guest name is available.
+
 ## v0.1.10
 
 - Restore the official 3-person EKD Connect swoosh on the app, window, and NSIS installer icons (replaces the mistaken teal/gold mark).
