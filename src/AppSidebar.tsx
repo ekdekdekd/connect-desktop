@@ -71,7 +71,7 @@ export function AppSidebar({
           alt=""
           width={42}
           height={42}
-          className="size-[42px] shrink-0 rounded-lg bg-black object-contain"
+          className="size-[42px] shrink-0 rounded-lg bg-white/95 p-0.5 object-contain"
         />
         <span className="min-w-0">
           <strong className="block truncate font-display text-base leading-tight">EKD Connect</strong>

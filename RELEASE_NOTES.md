@@ -1,5 +1,9 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.13
+
+- Refine the desktop logo presentation on the sidebar and remove the redundant product/version subtitle from the workspace header.
+
 ## v0.1.12
 
 - Replace the website-style desktop home with a native-style workspace, persistent navigation, and a dedicated meetings list.

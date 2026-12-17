@@ -447,9 +447,6 @@ export default function App() {
                 <h1 className="m-0 truncate text-lg font-semibold tracking-tight text-ekd-brown">
                   {pageTitle[screen]}
                 </h1>
-                <p className="m-0 mt-0.5 text-xs text-ekd-charcoal/55">
-                  EKD Connect <span className="px-1">·</span> v{APP_VERSION}
-                </p>
               </div>
               {["home", "meetings", "join", "schedule", "settings"].includes(screen) ? (
                 <Btn
