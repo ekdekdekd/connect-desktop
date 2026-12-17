@@ -1,5 +1,6 @@
 export type Screen =
   | "home"
+  | "meetings"
   | "auth"
   | "join"
   | "schedule"
@@ -11,6 +12,7 @@ export type Screen =
 
 export const SCREEN_LABELS: Record<Screen, string> = {
   home: "Home",
+  meetings: "Meetings",
   auth: "Sign in",
   join: "Join",
   schedule: "Schedule",

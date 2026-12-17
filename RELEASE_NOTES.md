@@ -1,5 +1,10 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.12
+
+- Replace the website-style desktop home with a native-style workspace, persistent navigation, and a dedicated meetings list.
+- Use the canonical EKD Connect logo for desktop app icons, installer icons, and website favicons.
+
 ## v0.1.11
 
 - Adapt the meeting gallery to the available space and paginate participants when they cannot all fit.

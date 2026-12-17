@@ -29,20 +29,12 @@ import { useUpdater } from "./services/updater";
 import { APP_VERSION } from "./version";
 import { joinErrorMessage } from "./joinErrors";
 import { RoomView } from "./room/RoomView";
+import { AppSidebar } from "./AppSidebar";
 import {
   getRememberedDisplayName,
   normalizeDisplayName,
   rememberDisplayName,
 } from "./displayName";
-
-const NAV = ["home", "join", "schedule", "settings"] as const satisfies readonly Screen[];
-
-const NAV_KEYS: Record<(typeof NAV)[number], "nav.home" | "nav.join" | "nav.schedule" | "nav.settings"> = {
-  home: "nav.home",
-  join: "nav.join",
-  schedule: "nav.schedule",
-  settings: "nav.settings",
-};
 
 function Btn({
   children,
@@ -106,19 +98,6 @@ function Field({
 const inputClass =
   "rounded-md border border-ekd-brown/20 bg-white px-3 py-2.5 font-normal";
 
-function BrandMark({ size = 44 }: { size?: number }) {
-  return (
-    <img
-      src="/ekd-connect.png"
-      alt=""
-      width={size}
-      height={size}
-      className="shrink-0 rounded-md bg-white/95 object-contain p-0.5"
-      style={{ width: size, height: size }}
-    />
-  );
-}
-
 export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
   const [join, setJoin] = useState<JoinContext | null>(null);
@@ -152,6 +131,18 @@ export default function App() {
   const immersive = screen === "room";
   const updateStatus = describeLastCheck(updater.lastCheck, updater.phase);
   const localeTag = locale === "zh" ? "zh-CN" : locale;
+  const pageTitle: Record<Screen, string> = {
+    home: t("nav.home"),
+    meetings: t("nav.meetings"),
+    auth: t("auth.title"),
+    join: t("nav.join"),
+    schedule: t("nav.schedule"),
+    prejoin: "Pre-join check",
+    lobby: "Meeting lobby",
+    room: "Meeting",
+    after: "Meeting ended",
+    settings: t("nav.settings"),
+  };
 
   useEffect(() => {
     initLocale();
@@ -246,7 +237,7 @@ export default function App() {
     }
     void api
       .listMeetings()
-      .then((r) => setMeetings(r.items.filter((m) => m.status !== "ended").slice(0, 8)))
+      .then((r) => setMeetings(r.items.filter((m) => m.status !== "ended")))
       .catch(() => setMeetings([]));
     void api
       .getPersonalRoom()
@@ -430,150 +421,7 @@ export default function App() {
   }
 
   return (
-    <div className={immersive ? undefined : "flex min-h-screen flex-col"}>
-      {updater.noticeVisible ? (
-        <aside
-          className={`update-card ${updater.phase === "error" ? "update-card--error" : ""}`}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="update-card__head">
-            <span className="update-card__badge" aria-hidden="true">
-              ↑
-            </span>
-            <h2 className="update-card__title">
-              {updater.phase === "downloading"
-                ? t("update.downloadingTitle")
-                : updater.phase === "ready"
-                  ? t("update.readyTitle")
-                  : updater.phase === "installing"
-                    ? t("update.installingTitle")
-                    : updater.phase === "error"
-                      ? t("update.errorTitle")
-                      : t("update.availableTitle", { version: updater.version })}
-            </h2>
-          </div>
-          {updater.notes && updater.phase === "available" ? (
-            <p className="update-card__notes">{updater.notes}</p>
-          ) : null}
-          {updater.phase === "downloading" ? (
-            <>
-              <progress
-                className="update-card__progress"
-                max={100}
-                value={updater.progress.percent ?? undefined}
-              />
-              <p className="update-card__text">
-                {updater.progress.percent != null
-                  ? `${updater.progress.percent}%`
-                  : formatBytes(updater.progress.downloaded)}
-              </p>
-            </>
-          ) : null}
-          {updater.phase === "ready" ? (
-            <p className="update-card__text">{t("update.readyBody")}</p>
-          ) : null}
-          {updater.phase === "error" && updater.errorDetail ? (
-            <p className="update-card__text">{updater.errorDetail}</p>
-          ) : null}
-          <div className="update-card__actions">
-            {updater.phase === "available" ? (
-              <>
-                <Btn variant="ghost" className="!text-ekd-charcoal" onClick={() => updater.dismiss()}>
-                  {t("update.later")}
-                </Btn>
-                <Btn variant="primary" onClick={() => void updater.downloadUpdate()}>
-                  {t("update.updateNow")}
-                </Btn>
-              </>
-            ) : null}
-            {updater.phase === "ready" ? (
-              <Btn variant="primary" onClick={() => void updater.restartApp()}>
-                {t("update.restart")}
-              </Btn>
-            ) : null}
-            {updater.phase === "error" ? (
-              <>
-                <Btn variant="ghost" className="!text-ekd-charcoal" onClick={() => updater.dismiss()}>
-                  {t("update.later")}
-                </Btn>
-                <Btn variant="primary" onClick={() => void updater.retry()}>
-                  {t("update.retry")}
-                </Btn>
-              </>
-            ) : null}
-          </div>
-        </aside>
-      ) : null}
-      {!immersive ? (
-        <header className="sticky top-0 z-10 border-b border-white/10 bg-ekd-navy text-[#f0f3fa] shadow-[0_8px_32px_-12px_rgba(15,31,61,0.85)]">
-          <div className="mx-auto flex max-w-[1100px] items-center justify-between gap-4 px-5 py-3.5">
-            <button
-              type="button"
-              className="flex min-w-0 items-center gap-3 bg-transparent text-left text-inherit"
-              onClick={() => go("home")}
-            >
-              <BrandMark />
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="font-display text-[1.25rem] font-semibold tracking-tight text-white">
-                  {t("brand.product")}
-                </span>
-                <span className="hidden truncate text-[0.75rem] text-white/65 sm:block">
-                  {t("brand.tagline")}
-                </span>
-              </span>
-            </button>
-            <nav className="flex flex-wrap items-center gap-0.5" aria-label="Primary">
-              {NAV.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`rounded-md px-3 py-1.5 text-sm font-semibold text-white/88 transition hover:bg-white/10 ${
-                    screen === id ? "bg-white/14 text-white" : ""
-                  }`}
-                  aria-current={screen === id ? "page" : undefined}
-                  onClick={() => go(id)}
-                >
-                  {t(NAV_KEYS[id])}
-                </button>
-              ))}
-              <label className="ml-2 inline-flex items-center">
-                <span className="sr-only">{t("settings.language")}</span>
-                <select
-                  className="min-h-9 rounded-md border border-white/25 bg-white/10 px-2 py-1.5 text-sm font-semibold text-white"
-                  value={locale}
-                  aria-label={t("settings.language")}
-                  onChange={(e) => setLocale(e.target.value as Locale)}
-                >
-                  {LOCALES.map((code) => (
-                    <option key={code} value={code} className="bg-ekd-navy text-white">
-                      {LOCALE_LABELS[code]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {signedIn ? (
-                <Btn
-                  variant="ghost"
-                  className="ml-2 !px-3 !py-1.5 text-sm"
-                  onClick={() => void signOut()}
-                >
-                  {t("nav.signOut")}
-                </Btn>
-              ) : (
-                <Btn
-                  variant="primary"
-                  className="ml-2 !px-3 !py-1.5 text-sm"
-                  onClick={() => go("auth")}
-                >
-                  {t("nav.signIn")}
-                </Btn>
-              )}
-            </nav>
-          </div>
-        </header>
-      ) : null}
-
+    <>
       {immersive && join ? (
         <RoomView
           join={join}
@@ -583,7 +431,112 @@ export default function App() {
           }}
         />
       ) : (
-        <main className="mx-auto w-full max-w-[1100px] flex-1 px-5 py-8 pb-12">
+        <div className="flex h-dvh overflow-hidden bg-[#f3f4f6] text-ekd-charcoal">
+          <AppSidebar
+            screen={screen}
+            signedIn={signedIn}
+            displayName={accountName || defaultMeetingName}
+            locale={locale}
+            onNavigate={go}
+            onSignOut={() => void signOut()}
+            onLocaleChange={setLocale}
+          />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="flex min-h-[68px] shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-7">
+              <div className="min-w-0">
+                <h1 className="m-0 truncate text-lg font-semibold tracking-tight text-ekd-brown">
+                  {pageTitle[screen]}
+                </h1>
+                <p className="m-0 mt-0.5 text-xs text-ekd-charcoal/55">
+                  EKD Connect <span className="px-1">·</span> v{APP_VERSION}
+                </p>
+              </div>
+              {["home", "meetings", "join", "schedule", "settings"].includes(screen) ? (
+                <Btn
+                  variant="primary"
+                  className="shrink-0 !px-3.5 !py-2 text-sm"
+                  disabled={busy}
+                  onClick={openNewMeeting}
+                >
+                  {busy && !showStartDialog ? t("home.creating") : t("home.newMeeting")}
+                </Btn>
+              ) : null}
+            </header>
+            {updater.noticeVisible ? (
+              <aside
+                className={`update-card ${updater.phase === "error" ? "update-card--error" : ""}`}
+                role="status"
+                aria-live="polite"
+              >
+                <div className="update-card__head">
+                  <span className="update-card__badge" aria-hidden="true">
+                    ↑
+                  </span>
+                  <h2 className="update-card__title">
+                    {updater.phase === "downloading"
+                      ? t("update.downloadingTitle")
+                      : updater.phase === "ready"
+                        ? t("update.readyTitle")
+                        : updater.phase === "installing"
+                          ? t("update.installingTitle")
+                          : updater.phase === "error"
+                            ? t("update.errorTitle")
+                            : t("update.availableTitle", { version: updater.version })}
+                  </h2>
+                </div>
+                {updater.notes && updater.phase === "available" ? (
+                  <p className="update-card__notes">{updater.notes}</p>
+                ) : null}
+                {updater.phase === "downloading" ? (
+                  <>
+                    <progress
+                      className="update-card__progress"
+                      max={100}
+                      value={updater.progress.percent ?? undefined}
+                    />
+                    <p className="update-card__text">
+                      {updater.progress.percent != null
+                        ? `${updater.progress.percent}%`
+                        : formatBytes(updater.progress.downloaded)}
+                    </p>
+                  </>
+                ) : null}
+                {updater.phase === "ready" ? (
+                  <p className="update-card__text">{t("update.readyBody")}</p>
+                ) : null}
+                {updater.phase === "error" && updater.errorDetail ? (
+                  <p className="update-card__text">{updater.errorDetail}</p>
+                ) : null}
+                <div className="update-card__actions">
+                  {updater.phase === "available" ? (
+                    <>
+                      <Btn variant="ghost" className="!text-ekd-charcoal" onClick={() => updater.dismiss()}>
+                        {t("update.later")}
+                      </Btn>
+                      <Btn variant="primary" onClick={() => void updater.downloadUpdate()}>
+                        {t("update.updateNow")}
+                      </Btn>
+                    </>
+                  ) : null}
+                  {updater.phase === "ready" ? (
+                    <Btn variant="primary" onClick={() => void updater.restartApp()}>
+                      {t("update.restart")}
+                    </Btn>
+                  ) : null}
+                  {updater.phase === "error" ? (
+                    <>
+                      <Btn variant="ghost" className="!text-ekd-charcoal" onClick={() => updater.dismiss()}>
+                        {t("update.later")}
+                      </Btn>
+                      <Btn variant="primary" onClick={() => void updater.retry()}>
+                        {t("update.retry")}
+                      </Btn>
+                    </>
+                  ) : null}
+                </div>
+              </aside>
+            ) : null}
+            <main className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
           {error && screen !== "home" && screen !== "auth" ? (
             <p className="mb-4 text-sm text-ekd-maroon" role="alert">
               {error}
@@ -591,142 +544,187 @@ export default function App() {
           ) : null}
 
           {screen === "home" ? (
-            <>
-              <section
-                className="mb-10 grid items-center gap-10 rounded-[14px] bg-ekd-navy px-8 py-12 text-white lg:grid-cols-2"
-                aria-labelledby="home-brand"
-              >
-                <div className="max-w-xl">
-                  <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-ekd-light-gold">
-                    Where everyone has a place
+            <div className="mx-auto grid w-full max-w-[1080px] gap-6">
+              <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div>
+                  <p className="m-0 text-xs font-semibold uppercase tracking-[0.12em] text-ekd-navy/65">
+                    Ready when you are
                   </p>
-                  <h1
-                    id="home-brand"
-                    className="font-display mb-5 text-[clamp(2.6rem,5vw,3.8rem)] leading-[0.92] tracking-tight"
-                  >
-                    <span className="text-ekd-gold">EKD</span> Connect
-                  </h1>
-                  <p className="mb-8 max-w-lg text-lg leading-relaxed text-white/78">
-                    Guests join without an account. Hosts control lobby, stage, and recording
-                    notices — same meeting on desktop, web, or phone.
+                  <h2 className="font-display m-0 mt-1 text-2xl text-ekd-brown">
+                    Meet, without the setup.
+                  </h2>
+                  <p className="m-0 mt-1 text-sm text-ekd-charcoal/60">
+                    Start a new room or join with a meeting link or ID.
                   </p>
-                  <div className="flex flex-wrap gap-3">
-                    <Btn variant="primary" disabled={busy} onClick={openNewMeeting}>
-                      {busy && !showStartDialog ? t("home.creating") : t("home.newMeeting")}
-                    </Btn>
-                    <Btn variant="ghost" onClick={() => go("join")}>
-                      {t("home.join")}
-                    </Btn>
-                    <Btn variant="ghost" onClick={() => go("schedule")}>
-                      {t("nav.schedule")}
-                    </Btn>
-                    {signedIn ? (
-                      <Btn variant="ghost" onClick={() => void signOut()}>
-                        {t("nav.signOut")}
-                      </Btn>
-                    ) : (
-                      <Btn variant="ghost" onClick={() => go("auth")}>
-                        {t("nav.signIn")}
-                      </Btn>
-                    )}
-                  </div>
-                  {error ? (
-                    <p className="mt-4 text-sm text-ekd-light-gold" role="alert">
-                      {error}
-                    </p>
-                  ) : null}
                 </div>
-                <div className="relative hidden min-h-[220px] items-center justify-center lg:flex">
-                  <div
-                    className="absolute inset-[8%] rounded-full bg-[radial-gradient(circle,rgba(200,160,97,0.28),transparent_68%)] blur-2xl"
-                    aria-hidden
-                  />
-                  <img
-                    src="/ekd-connect.png"
-                    alt="EKD Connect"
-                    width={360}
-                    height={240}
-                    className="relative z-[1] h-auto w-[min(100%,360px)] drop-shadow-[0_28px_70px_rgba(0,0,0,0.5)]"
-                  />
+                <div className="flex flex-wrap gap-2">
+                  <Btn onClick={() => go("join")}>{t("home.join")}</Btn>
                 </div>
               </section>
 
-              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,0.9fr)]">
-                <section className="rounded-[10px] border border-ekd-brown/10 bg-white/70 p-6">
-                  <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                      <h2 className="font-display m-0 text-[1.45rem] text-ekd-brown">
-                        Upcoming meetings
-                      </h2>
-                      <p className="m-0 mt-1 text-sm text-ekd-charcoal/65">
-                        Open a room or schedule the next gathering.
-                      </p>
-                    </div>
-                    <Btn className="text-sm" onClick={() => go("schedule")}>
-                      Schedule
-                    </Btn>
-                  </div>
-                  {meetings.length === 0 ? (
-                    <p className="m-0 text-ekd-charcoal/65">
-                      No meetings listed yet. Start one from the hero above.
-                    </p>
-                  ) : (
-                    <ul className="m-0 grid list-none gap-0 p-0">
-                      {meetings.map((m) => (
-                        <li
-                          key={m.id}
-                          className="flex items-center justify-between gap-4 border-b border-ekd-brown/8 py-3 last:border-0"
-                        >
-                          <div className="min-w-0">
-                            <strong className="block truncate">{m.title}</strong>
-                            <div className="text-sm text-ekd-charcoal/65">
-                              {m.status} · {m.id}
-                            </div>
-                          </div>
-                          <Btn
-                            className="shrink-0 text-sm"
-                            onClick={() => {
-                              setJoin({
-                                meetingId: m.id,
-                                displayName: defaultMeetingName,
-                                participantId: "",
-                              });
-                              setDisplayName(defaultMeetingName);
-                              go("prejoin");
-                            }}
-                          >
-                            Open
-                          </Btn>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
+              {error ? (
+                <p className="m-0 rounded-md border border-ekd-maroon/20 bg-white px-4 py-3 text-sm text-ekd-maroon" role="alert">
+                  {error}
+                </p>
+              ) : null}
 
-                <aside className="grid gap-4">
-                  <button
-                    type="button"
-                    className="rounded-[10px] border border-ekd-brown/10 bg-white/70 p-5 text-left transition hover:border-ekd-gold/40"
-                    onClick={() => go("join")}
-                  >
-                    <h3 className="font-display m-0 text-lg text-ekd-brown">Join by link</h3>
-                    <p className="m-0 mt-2 text-sm text-ekd-charcoal/65">
-                      Paste a meeting link or ID — no account required for guests.
+              <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                  <div>
+                    <h2 className="m-0 text-sm font-semibold text-ekd-brown">Upcoming meetings</h2>
+                    <p className="m-0 mt-1 text-xs text-ekd-charcoal/55">
+                      Meetings linked to your account
                     </p>
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-[10px] border border-ekd-brown/10 bg-white/70 p-5 text-left transition hover:border-ekd-gold/40"
-                    onClick={() => go("settings")}
-                  >
-                    <h3 className="font-display m-0 text-lg text-ekd-brown">Preferences</h3>
-                    <p className="m-0 mt-2 text-sm text-ekd-charcoal/65">
-                      Audio preferences and account settings for your sessions.
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className="rounded-md px-2.5 py-1.5 text-xs font-semibold text-ekd-navy hover:bg-slate-50"
+                      onClick={() => go("meetings")}
+                    >
+                      View all
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded-md px-2.5 py-1.5 text-xs font-semibold text-ekd-navy hover:bg-slate-50"
+                      onClick={() => go("schedule")}
+                    >
+                      {t("nav.schedule")}
+                    </button>
+                  </div>
+                </div>
+                {meetings.length === 0 ? (
+                  <div className="px-5 py-10 text-center">
+                    <p className="m-0 text-sm font-medium text-ekd-charcoal/75">No upcoming meetings</p>
+                    <p className="m-0 mt-1 text-xs text-ekd-charcoal/50">
+                      Start an instant meeting or join one using an invitation.
                     </p>
-                  </button>
-                </aside>
+                  </div>
+                ) : (
+                  <ul className="m-0 divide-y divide-slate-100 p-0">
+                    {meetings.slice(0, 3).map((meeting) => (
+                      <li
+                        key={meeting.id}
+                        className="flex items-center justify-between gap-4 px-5 py-3.5"
+                      >
+                        <div className="min-w-0">
+                          <strong className="block truncate text-sm text-ekd-brown">{meeting.title}</strong>
+                          <span className="mt-1 block truncate text-xs text-ekd-charcoal/55">
+                            {meeting.status} <span className="px-1">·</span> {meeting.id}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className="shrink-0 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-semibold text-ekd-navy hover:bg-slate-50"
+                          onClick={() => {
+                            setJoin({
+                              meetingId: meeting.id,
+                              displayName: defaultMeetingName,
+                              participantId: "",
+                            });
+                            setDisplayName(defaultMeetingName);
+                            go("prejoin");
+                          }}
+                        >
+                          Open
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <button
+                  type="button"
+                  className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-ekd-gold/55"
+                  onClick={() => go("join")}
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-ekd-navy/5 text-ekd-navy" aria-hidden="true">
+                    ↗
+                  </span>
+                  <span>
+                    <strong className="block text-sm text-ekd-brown">Join with a link</strong>
+                    <span className="mt-1 block text-xs text-ekd-charcoal/55">
+                      Enter a meeting link or ID
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-ekd-gold/55"
+                  onClick={() => go("settings")}
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-ekd-navy/5 text-ekd-navy" aria-hidden="true">
+                    ⚙
+                  </span>
+                  <span>
+                    <strong className="block text-sm text-ekd-brown">Preferences</strong>
+                    <span className="mt-1 block text-xs text-ekd-charcoal/55">
+                      Language and app updates
+                    </span>
+                  </span>
+                </button>
               </div>
-            </>
+            </div>
+          ) : null}
+
+          {screen === "meetings" ? (
+            <section className="mx-auto w-full max-w-[1080px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
+                <div>
+                  <h2 className="m-0 text-sm font-semibold text-ekd-brown">Your meetings</h2>
+                  <p className="m-0 mt-1 text-xs text-ekd-charcoal/55">
+                    Start a new room or continue to a scheduled meeting.
+                  </p>
+                </div>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-ekd-charcoal/70">
+                  {meetings.length}
+                </span>
+              </div>
+              {meetings.length === 0 ? (
+                <div className="px-5 py-12 text-center">
+                  <p className="m-0 text-sm font-medium text-ekd-charcoal/75">No upcoming meetings</p>
+                  <p className="m-0 mt-1 text-xs text-ekd-charcoal/50">
+                    Your upcoming meetings will appear here.
+                  </p>
+                  <Btn className="mt-4" onClick={() => go("schedule")}>
+                    {t("nav.schedule")}
+                  </Btn>
+                </div>
+              ) : (
+                <ul className="m-0 divide-y divide-slate-100 p-0">
+                  {meetings.map((meeting) => (
+                    <li
+                      key={meeting.id}
+                      className="flex items-center justify-between gap-4 px-5 py-3.5"
+                    >
+                      <div className="min-w-0">
+                        <strong className="block truncate text-sm text-ekd-brown">{meeting.title}</strong>
+                        <span className="mt-1 block truncate text-xs text-ekd-charcoal/55">
+                          {meeting.status} <span className="px-1">·</span> {meeting.id}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="shrink-0 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-semibold text-ekd-navy hover:bg-slate-50"
+                        onClick={() => {
+                          setJoin({
+                            meetingId: meeting.id,
+                            displayName: defaultMeetingName,
+                            participantId: "",
+                          });
+                          setDisplayName(defaultMeetingName);
+                          go("prejoin");
+                        }}
+                      >
+                        Open
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           ) : null}
 
           {screen === "auth" ? (
@@ -1150,8 +1148,10 @@ export default function App() {
               <Btn onClick={() => go("home")}>Done</Btn>
             </Panel>
           ) : null}
-        </main>
+            </main>
+          </div>
+        </div>
       )}
-    </div>
+    </>
   );
 }

@@ -13,6 +13,7 @@ export const LOCALE_STORAGE_KEY = "ekd-connect.locale";
 
 const en = {
   "nav.home": "Home",
+  "nav.meetings": "Meetings",
   "nav.join": "Join",
   "nav.schedule": "Schedule",
   "nav.settings": "Settings",
@@ -83,6 +84,7 @@ type Dict = Record<keyof typeof en, string>;
 const fr: Dict = {
   ...en,
   "nav.home": "Accueil",
+  "nav.meetings": "Réunions",
   "nav.join": "Rejoindre",
   "nav.schedule": "Planifier",
   "nav.settings": "Réglages",
@@ -139,6 +141,7 @@ const fr: Dict = {
 const zh: Dict = {
   ...en,
   "nav.home": "首页",
+  "nav.meetings": "会议",
   "nav.join": "加入",
   "nav.schedule": "日程",
   "nav.settings": "设置",
@@ -194,6 +197,7 @@ const zh: Dict = {
 const ar: Dict = {
   ...en,
   "nav.home": "الرئيسية",
+  "nav.meetings": "الاجتماعات",
   "nav.join": "انضمام",
   "nav.schedule": "الجدول",
   "nav.settings": "الإعدادات",
