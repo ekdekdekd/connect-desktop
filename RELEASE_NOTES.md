@@ -1,5 +1,10 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.15
+
+- Keep the media room alive when mute, camera, or hand state changes; reconnect only when the room connection actually changes.
+- Keep camera track elements attached across room renders and show accurate connected/reconnecting/disconnected status.
+
 ## v0.1.14
 
 - Show Personal Meeting ID loading, service errors, and expired sessions accurately, with a retry action when the personal room is unavailable.

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ConnectionState,
   Room,
   RoomEvent,
   Track,
+  type LocalTrackPublication,
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteTrackPublication,
@@ -75,6 +77,7 @@ export function useLiveRoom(opts: Options) {
   const [emojiCategory, setEmojiCategory] = useState<string>("smileys");
   const [cameraPreviewError, setCameraPreviewError] = useState<string | null>(null);
   const [microphoneError, setMicrophoneError] = useState<string | null>(null);
+  const tileStateRef = useRef({ muted, cameraOff, handUp });
   const roomRef = useRef<Room | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localPreviewRef = useRef<MediaStream | null>(null);
@@ -91,17 +94,19 @@ export function useLiveRoom(opts: Options) {
   mediaUrlRef.current = opts.mediaUrl;
   cameraOffRef.current = cameraOff;
   mutedRef.current = muted;
+  tileStateRef.current = { muted, cameraOff, handUp };
 
   const refreshTiles = useCallback(() => {
     const room = roomRef.current;
+    const tileState = tileStateRef.current;
     const next: LiveTile[] = [
       {
         id: "local",
         label: opts.displayName || "You",
         kind: "local",
-        muted,
-        cameraOff,
-        handUp,
+        muted: tileState.muted,
+        cameraOff: tileState.cameraOff,
+        handUp: tileState.handUp,
       },
     ];
     if (room) {
@@ -117,7 +122,7 @@ export function useLiveRoom(opts: Options) {
       }
     }
     setTiles(next);
-  }, [cameraOff, handUp, muted, opts.displayName]);
+  }, [opts.displayName]);
 
   const stopLocalPreview = useCallback(() => {
     previewRequestRef.current++;
@@ -229,19 +234,32 @@ export function useLiveRoom(opts: Options) {
 
       const wireRoom = (r: Room) => {
         r.on(RoomEvent.ConnectionStateChanged, (state) => {
-          if (!cancelled) setStatus(`Connection: ${state}`);
+          if (cancelled) return;
+          const connected = state === ConnectionState.Connected;
+          setLive(connected || state === ConnectionState.Reconnecting);
+          setMediaPending(!connected);
+          setStatus(`Connection: ${state}`);
         });
         r.on(RoomEvent.TrackSubscribed, attachRemote);
-        r.on(RoomEvent.TrackUnsubscribed, (_t, pub, participant) => {
+        r.on(RoomEvent.TrackUnsubscribed, (track, pub, participant) => {
+          track.detach();
           if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
           if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
           refreshTiles();
         });
         r.on(RoomEvent.ParticipantConnected, () => refreshTiles());
         r.on(RoomEvent.ParticipantDisconnected, (p) => {
+          for (const publication of p.trackPublications.values()) {
+            publication.track?.detach();
+          }
           remoteVideos.current.delete(p.identity);
           hands.current.delete(p.identity);
           refreshTiles();
+        });
+        r.on(RoomEvent.LocalTrackPublished, (publication: LocalTrackPublication) => {
+          if (publication.source === Track.Source.Camera && localVideoRef.current) {
+            publication.track?.attach(localVideoRef.current);
+          }
         });
         r.on(RoomEvent.DataReceived, (payload) => {
           const wire = decodeWire(payload);
@@ -493,7 +511,7 @@ export function useLiveRoom(opts: Options) {
     }
   }
 
-  function bindLocalVideo(el: HTMLVideoElement | null) {
+  const bindLocalVideo = useCallback((el: HTMLVideoElement | null) => {
     localVideoRef.current = el;
     if (!el) return;
     const cam = roomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera);
@@ -505,9 +523,9 @@ export function useLiveRoom(opts: Options) {
         console.error("Could not play local camera preview", error);
       });
     }
-  }
+  }, []);
 
-  function bindRemoteVideo(id: string, el: HTMLVideoElement | null) {
+  const bindRemoteVideo = useCallback((id: string, el: HTMLVideoElement | null) => {
     if (!el) {
       remoteVideos.current.delete(id);
       return;
@@ -519,7 +537,7 @@ export function useLiveRoom(opts: Options) {
     for (const pub of p.trackPublications.values()) {
       if (pub.track && pub.kind === Track.Kind.Video) pub.track.attach(el);
     }
-  }
+  }, []);
 
   function leave() {
     roomRef.current?.disconnect();
