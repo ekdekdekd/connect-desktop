@@ -108,6 +108,7 @@ export function RoomView({
   const [breakoutHint, setBreakoutHint] = useState<string | null>(null);
   const [gallerySize, setGallerySize] = useState({ width: 0, height: 0 });
   const [galleryPage, setGalleryPage] = useState(0);
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
   const galleryViewportRef = useRef<HTMLDivElement>(null);
   const lastBroadcastAt = useRef("");
   const activeBreakoutRef = useRef(room.activeBreakoutId);
@@ -367,6 +368,26 @@ export function RoomView({
 
   const sidebarOpen = panel !== "none";
 
+  async function exportDiagnostics() {
+    try {
+      const snapshot = await room.captureDiagnostics();
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ekd-connect-network-diagnostics-${new Date().toISOString().replaceAll(":", "-")}.json`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setDiagnosticsError(null);
+    } catch (error) {
+      setDiagnosticsError(
+        error instanceof Error ? error.message : "Could not collect network diagnostics.",
+      );
+    }
+  }
+
   return (
     <div className="grid h-dvh max-h-dvh min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-room-bg text-ekd-ivory">
       <div className="flex flex-wrap items-center gap-3 border-b border-ekd-ivory/10 bg-room-surface px-5 py-3">
@@ -385,6 +406,9 @@ export function RoomView({
           />
           <span className="truncate">{room.status}</span>
         </span>
+        <Btn onClick={() => void exportDiagnostics()} className="px-3 py-1.5 text-xs">
+          Export network diagnostics
+        </Btn>
         <span className="ml-auto opacity-75">{join.meetingId}</span>
       </div>
 
@@ -394,6 +418,14 @@ export function RoomView({
         }`}
       >
         <div className="flex min-h-0 flex-col overflow-hidden p-4">
+          {diagnosticsError ? (
+            <p
+              className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100"
+              role="alert"
+            >
+              {diagnosticsError}
+            </p>
+          ) : null}
           {room.mediaPending || room.cameraPreviewError || room.microphoneError ? (
             <div className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100">
               {room.mediaPending ? (

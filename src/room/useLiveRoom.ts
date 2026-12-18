@@ -17,6 +17,10 @@ import {
   type ChatReplyTo,
   type RoomWire,
 } from "./protocol";
+import {
+  createMediaDiagnosticsSnapshot,
+  type MediaStatsInput,
+} from "./mediaDiagnostics";
 
 export type LiveTile = {
   id: string;
@@ -539,6 +543,41 @@ export function useLiveRoom(opts: Options) {
     }
   }, []);
 
+  const captureDiagnostics = useCallback(async () => {
+    const active = roomRef.current;
+    if (!active) {
+      throw new Error("Media session is not available yet. Join or retry the meeting first.");
+    }
+
+    const inputs: MediaStatsInput[] = [];
+    const collect = async (
+      direction: MediaStatsInput["direction"],
+      publications: Iterable<{
+        track?: {
+          kind: string;
+          getRTCStatsReport(): Promise<RTCStatsReport | undefined>;
+        } | null;
+      }>,
+    ) => {
+      for (const publication of publications) {
+        const track = publication.track;
+        if (!track) continue;
+        const report = await track.getRTCStatsReport();
+        if (report) inputs.push({ direction, kind: track.kind, report });
+      }
+    };
+
+    await collect("outbound", active.localParticipant.trackPublications.values());
+    for (const participant of active.remoteParticipants.values()) {
+      await collect("inbound", participant.trackPublications.values());
+    }
+
+    return createMediaDiagnosticsSnapshot(inputs, {
+      connectionState: active.state,
+      participantCount: active.remoteParticipants.size + 1,
+    });
+  }, []);
+
   function leave() {
     roomRef.current?.disconnect();
     roomRef.current = null;
@@ -693,6 +732,7 @@ export function useLiveRoom(opts: Options) {
     sendChat,
     bindLocalVideo,
     bindRemoteVideo,
+    captureDiagnostics,
     leave,
     activeBreakoutId,
     switchBreakoutRoom,

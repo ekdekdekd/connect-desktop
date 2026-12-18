@@ -1,5 +1,11 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.16
+
+- Add a privacy-conscious network diagnostics export for LiveKit connection and media statistics.
+- Export connection state, participant count, selected ICE route and RTT when available, plus per-track traffic, packet-loss, jitter, and frame counters.
+- Exclude signaling payloads, room tokens, participant identities, and IP addresses from the exported report.
+
 ## v0.1.15
 
 - Keep the media room alive when mute, camera, or hand state changes; reconnect only when the room connection actually changes.
