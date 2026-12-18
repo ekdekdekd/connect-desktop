@@ -58,6 +58,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public code?: string,
+    public status?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -103,7 +104,7 @@ async function request<T>(
     ? await res.json()
     : null;
   if (!res.ok) {
-    throw new ApiError(data?.detail || data?.title || res.statusText, data?.code);
+    throw new ApiError(data?.detail || data?.title || res.statusText, data?.code, res.status);
   }
   return data as T;
 }

@@ -30,6 +30,8 @@ import { APP_VERSION } from "./version";
 import { joinErrorMessage } from "./joinErrors";
 import { RoomView } from "./room/RoomView";
 import { AppSidebar } from "./AppSidebar";
+import { DraggableDialog } from "./DraggableDialog";
+import { MeetingIdChoice, type MeetingIdMode } from "./MeetingIdChoice";
 import {
   getRememberedDisplayName,
   normalizeDisplayName,
@@ -120,9 +122,13 @@ export default function App() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [locale, setLocaleState] = useState<Locale>("en");
   const [showStartDialog, setShowStartDialog] = useState(false);
-  const [meetingIdMode, setMeetingIdMode] = useState<"generate" | "pmi">("generate");
+  const [meetingIdMode, setMeetingIdMode] = useState<MeetingIdMode>("generate");
   const [pmiDisplay, setPmiDisplay] = useState("");
-  const [scheduleIdMode, setScheduleIdMode] = useState<"generate" | "pmi">("generate");
+  const [pmiLoading, setPmiLoading] = useState(false);
+  const [pmiError, setPmiError] = useState("");
+  const [pmiReload, setPmiReload] = useState(0);
+  const [authNotice, setAuthNotice] = useState("");
+  const [scheduleIdMode, setScheduleIdMode] = useState<MeetingIdMode>("generate");
   const updater = useUpdater();
   const go = (next: Screen) => {
     setError("");
@@ -163,6 +169,7 @@ export default function App() {
         setDisplayName("");
         setProfileNameLoading(true);
         setSignedIn(true);
+        setAuthNotice("");
         setError("");
         go("home");
         return;
@@ -211,6 +218,13 @@ export default function App() {
       })
       .catch((cause: unknown) => {
         if (!active) return;
+        if (cause instanceof ApiError && cause.status === 401) {
+          setAccessToken(null);
+          setSignedIn(false);
+          setAccountName("");
+          setAuthNotice(t("auth.sessionExpired"));
+          return;
+        }
         setProfileNameError(
           cause instanceof ApiError
             ? `Could not load your account name: ${cause.message}`
@@ -232,18 +246,68 @@ export default function App() {
   useEffect(() => {
     if (!signedIn || !getAccessToken()) {
       setMeetings([]);
-      setPmiDisplay("");
       return;
     }
+    let active = true;
     void api
       .listMeetings()
-      .then((r) => setMeetings(r.items.filter((m) => m.status !== "ended")))
-      .catch(() => setMeetings([]));
+      .then((r) => {
+        if (active) setMeetings(r.items.filter((m) => m.status !== "ended"));
+      })
+      .catch(() => {
+        if (active) setMeetings([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [screen, signedIn]);
+
+  useEffect(() => {
+    if (!signedIn || !getAccessToken()) {
+      setPmiDisplay("");
+      setPmiLoading(false);
+      setPmiError("");
+      setMeetingIdMode("generate");
+      setScheduleIdMode("generate");
+      return;
+    }
+
+    let active = true;
+    setPmiLoading(true);
+    setPmiError("");
     void api
       .getPersonalRoom()
-      .then((room) => setPmiDisplay(room.meeting_id_display || room.meeting.id))
-      .catch(() => setPmiDisplay(""));
-  }, [screen, signedIn]);
+      .then((room) => {
+        if (!active) return;
+        const display = room.meeting_id_display || room.meeting.id;
+        setPmiDisplay(display);
+        if (!display) setPmiError(t("schedule.pmiUnavailable"));
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setPmiDisplay("");
+        if (cause instanceof ApiError && cause.status === 401) {
+          setAccessToken(null);
+          setSignedIn(false);
+          setAuthNotice(t("auth.sessionExpired"));
+          return;
+        }
+        setPmiError(
+          cause instanceof ApiError ? cause.message : t("schedule.pmiUnavailable"),
+        );
+      })
+      .finally(() => {
+        if (active) setPmiLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [signedIn, pmiReload]);
+
+  function retryPersonalRoom() {
+    setPmiReload((current) => current + 1);
+  }
 
   const defaultMeetingName = normalizeDisplayName(
     displayName,
@@ -299,6 +363,7 @@ export default function App() {
         ),
       );
       setSignedIn(true);
+      setAuthNotice("");
       go("home");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Sign-in failed");
@@ -325,6 +390,7 @@ export default function App() {
     }
     setAccessToken(null);
     setSignedIn(false);
+    setAuthNotice("");
   }
 
   function openNewMeeting() {
@@ -534,6 +600,15 @@ export default function App() {
               </aside>
             ) : null}
             <main className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
+          {authNotice && screen !== "auth" ? (
+            <div
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ekd-maroon/20 bg-white px-4 py-3"
+              role="alert"
+            >
+              <p className="m-0 text-sm text-ekd-maroon">{authNotice}</p>
+              <Btn onClick={() => go("auth")}>{t("nav.signIn")}</Btn>
+            </div>
+          ) : null}
           {error && screen !== "home" && screen !== "auth" ? (
             <p className="mb-4 text-sm text-ekd-maroon" role="alert">
               {error}
@@ -852,37 +927,16 @@ export default function App() {
               <Field id="when" label="Start (local)">
                 <input id="when" className={inputClass} type="datetime-local" />
               </Field>
-              <fieldset className="m-0 grid gap-2 border-0 p-0">
-                <legend className="text-sm font-semibold text-ekd-charcoal">
-                  {t("schedule.meetingId")}
-                </legend>
-                <label className="flex items-start gap-2 text-sm font-normal">
-                  <input
-                    type="radio"
-                    name="schedule-id-mode"
-                    checked={scheduleIdMode === "generate"}
-                    onChange={() => setScheduleIdMode("generate")}
-                  />
-                  <span>{t("schedule.generateAuto")}</span>
-                </label>
-                <label className="flex items-start gap-2 text-sm font-normal">
-                  <input
-                    type="radio"
-                    name="schedule-id-mode"
-                    checked={scheduleIdMode === "pmi"}
-                    disabled={!signedIn || !pmiDisplay}
-                    onChange={() => setScheduleIdMode("pmi")}
-                  />
-                  <span>
-                    <span className="block">{t("schedule.personalMeetingId")}</span>
-                    {signedIn && pmiDisplay ? (
-                      <span className="mt-0.5 block font-mono text-ekd-charcoal/80">{pmiDisplay}</span>
-                    ) : (
-                      <span className="mt-0.5 block text-ekd-charcoal/55">{t("schedule.pmiNeedSignIn")}</span>
-                    )}
-                  </span>
-                </label>
-              </fieldset>
+              <MeetingIdChoice
+                mode={scheduleIdMode}
+                name="schedule-id-mode"
+                signedIn={signedIn}
+                pmiLoading={pmiLoading}
+                pmiDisplay={pmiDisplay}
+                pmiError={pmiError}
+                onChange={setScheduleIdMode}
+                onRetry={retryPersonalRoom}
+              />
               <div className="flex flex-wrap gap-3">
                 <Btn
                   variant="primary"
@@ -911,48 +965,21 @@ export default function App() {
                 if (!busy) setShowStartDialog(false);
               }}
             >
-              <div
-                className="grid w-full max-w-md gap-3 rounded-[12px] border border-ekd-brown/15 bg-white p-5 shadow-lg"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="desktop-new-meeting-title"
-                onClick={(e) => e.stopPropagation()}
+              <DraggableDialog
+                titleId="desktop-new-meeting-title"
+                title={t("home.newMeetingDialogTitle")}
+                description={t("home.newMeetingDialogLead")}
               >
-                <div>
-                  <h2 id="desktop-new-meeting-title" className="font-display m-0 text-xl text-ekd-brown">
-                    {t("home.newMeetingDialogTitle")}
-                  </h2>
-                  <p className="m-0 mt-1 text-sm text-ekd-charcoal/65">{t("home.newMeetingDialogLead")}</p>
-                </div>
-                <fieldset className="m-0 grid gap-2 border-0 p-0">
-                  <legend className="text-sm font-semibold">{t("schedule.meetingId")}</legend>
-                  <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="desktop-id-mode"
-                      checked={meetingIdMode === "generate"}
-                      onChange={() => setMeetingIdMode("generate")}
-                    />
-                    <span>{t("schedule.generateAuto")}</span>
-                  </label>
-                  <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name="desktop-id-mode"
-                      checked={meetingIdMode === "pmi"}
-                      disabled={!pmiDisplay}
-                      onChange={() => setMeetingIdMode("pmi")}
-                    />
-                    <span>
-                      <span className="block">{t("schedule.personalMeetingId")}</span>
-                      {pmiDisplay ? (
-                        <span className="mt-0.5 block font-mono">{pmiDisplay}</span>
-                      ) : (
-                        <span className="mt-0.5 block text-ekd-charcoal/55">{t("schedule.pmiNeedSignIn")}</span>
-                      )}
-                    </span>
-                  </label>
-                </fieldset>
+                <MeetingIdChoice
+                  mode={meetingIdMode}
+                  name="desktop-id-mode"
+                  signedIn={signedIn}
+                  pmiLoading={pmiLoading}
+                  pmiDisplay={pmiDisplay}
+                  pmiError={pmiError}
+                  onChange={setMeetingIdMode}
+                  onRetry={retryPersonalRoom}
+                />
                 {error ? <p className="m-0 text-sm text-ekd-maroon">{error}</p> : null}
                 <div className="flex flex-wrap gap-2">
                   <Btn
@@ -966,7 +993,7 @@ export default function App() {
                     {t("home.cancel")}
                   </Btn>
                 </div>
-              </div>
+              </DraggableDialog>
             </div>
           ) : null}
 

@@ -1,5 +1,10 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.14
+
+- Show Personal Meeting ID loading, service errors, and expired sessions accurately, with a retry action when the personal room is unavailable.
+- Make the New Meeting dialog draggable while keeping it within the window and leaving its controls usable.
+
 ## v0.1.13
 
 - Refine the desktop logo presentation on the sidebar and remove the redundant product/version subtitle from the workspace header.
