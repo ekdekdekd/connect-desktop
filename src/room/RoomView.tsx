@@ -377,7 +377,8 @@ export function RoomView({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `ekd-connect-network-diagnostics-${new Date().toISOString().replaceAll(":", "-")}.json`;
+      const timestamp = new Date().toISOString().replaceAll(":", "-");
+      link.download = `ekd-connect-network-diagnostics-${timestamp}.json`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setDiagnosticsError(null);
@@ -406,9 +407,6 @@ export function RoomView({
           />
           <span className="truncate">{room.status}</span>
         </span>
-        <Btn onClick={() => void exportDiagnostics()} className="px-3 py-1.5 text-xs">
-          Export network diagnostics
-        </Btn>
         <span className="ml-auto opacity-75">{join.meetingId}</span>
       </div>
 
@@ -1125,6 +1123,17 @@ export function RoomView({
                 }}
               >
                 {inviteCopied ? "Invite copied" : "Copy invite"}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="block w-full px-3 py-2 text-start text-sm hover:bg-ekd-ivory/10"
+                onClick={() => {
+                  setMoreOpen(false);
+                  void exportDiagnostics();
+                }}
+              >
+                Export network diagnostics
               </button>
               <button
                 type="button"
