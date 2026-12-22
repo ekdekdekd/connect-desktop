@@ -130,16 +130,17 @@ export const api = {
     title: string,
     lobbyEnabled = false,
     passcode?: string,
-    opts?: { usePmi?: boolean; meetingIdMode?: "generate" | "pmi" },
+    opts?: { usePmi?: boolean; meetingIdMode?: "generate" | "pmi"; startsAt?: Date },
   ) {
     const usePmi = opts?.usePmi === true || opts?.meetingIdMode === "pmi";
     const body: Record<string, unknown> = {
       title,
-      kind: "instant",
+      kind: opts?.startsAt ? "scheduled" : "instant",
       lobby_enabled: lobbyEnabled,
       meeting_id_mode: usePmi ? "pmi" : "generate",
       use_pmi: usePmi,
     };
+    if (opts?.startsAt) body.starts_at = opts.startsAt.toISOString();
     if (passcode) body.passcode = passcode;
     return request<Meeting>("POST", "/meetings", body, {
       "Idempotency-Key": crypto.randomUUID(),

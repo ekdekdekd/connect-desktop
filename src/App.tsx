@@ -26,10 +26,12 @@ import {
 } from "./i18n";
 import { formatBytes, describeLastCheck, formatCheckTime } from "./services/updateState";
 import { useUpdater } from "./services/updater";
+import { prefersOriginalSound, setPrefersOriginalSound } from "./soundSetting";
 import { APP_VERSION } from "./version";
 import { joinErrorMessage } from "./joinErrors";
 import { RoomView } from "./room/RoomView";
 import { AppSidebar } from "./AppSidebar";
+import { DevicePreview } from "./DevicePreview";
 import { DraggableDialog } from "./DraggableDialog";
 import { MeetingIdChoice, type MeetingIdMode } from "./MeetingIdChoice";
 import {
@@ -73,7 +75,7 @@ function Btn({
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <section
-      className={`grid max-w-xl gap-3 rounded-[10px] border border-ekd-brown/10 bg-white/70 p-6 ${className}`}
+      className={`grid gap-3 rounded-[10px] border border-ekd-brown/10 bg-white/70 p-6 ${className}`}
     >
       {children}
     </section>
@@ -129,6 +131,11 @@ export default function App() {
   const [pmiReload, setPmiReload] = useState(0);
   const [authNotice, setAuthNotice] = useState("");
   const [scheduleIdMode, setScheduleIdMode] = useState<MeetingIdMode>("generate");
+  const [scheduleTitle, setScheduleTitle] = useState("Team meeting");
+  const [scheduleStart, setScheduleStart] = useState("");
+  const [schedulePasscode, setSchedulePasscode] = useState("");
+  const [scheduleLobby, setScheduleLobby] = useState(true);
+  const [originalSound, setOriginalSound] = useState(prefersOriginalSound);
   const updater = useUpdater();
   const go = (next: Screen) => {
     setError("");
@@ -393,6 +400,35 @@ export default function App() {
     setAuthNotice("");
   }
 
+  async function saveSchedule() {
+    if (!signedIn) {
+      go("auth");
+      return;
+    }
+    const startsAt = new Date(scheduleStart);
+    if (Number.isNaN(startsAt.getTime())) {
+      setError("Choose a start time.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api.createMeeting(
+        scheduleTitle.trim() || "Team meeting",
+        scheduleLobby,
+        scheduleIdMode === "pmi" ? undefined : schedulePasscode || undefined,
+        { meetingIdMode: scheduleIdMode, startsAt },
+      );
+      setScheduleStart("");
+      setSchedulePasscode("");
+      go("meetings");
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not save the meeting");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openNewMeeting() {
     setError("");
     if (!signedIn) {
@@ -599,7 +635,7 @@ export default function App() {
                 </div>
               </aside>
             ) : null}
-            <main className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
+            <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 md:px-6">
           {authNotice && screen !== "auth" ? (
             <div
               className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ekd-maroon/20 bg-white px-4 py-3"
@@ -616,7 +652,7 @@ export default function App() {
           ) : null}
 
           {screen === "home" ? (
-            <div className="mx-auto grid w-full max-w-[1080px] gap-6">
+            <div className="grid w-full gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:items-start [&>:first-child]:xl:col-span-2">
               <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div>
                   <p className="m-0 text-xs font-semibold uppercase tracking-[0.12em] text-ekd-navy/65">
@@ -635,7 +671,7 @@ export default function App() {
               </section>
 
               {error ? (
-                <p className="m-0 rounded-md border border-ekd-maroon/20 bg-white px-4 py-3 text-sm text-ekd-maroon" role="alert">
+                <p className="m-0 rounded-md border border-ekd-maroon/20 bg-white px-4 py-3 text-sm text-ekd-maroon xl:col-span-2" role="alert">
                   {error}
                 </p>
               ) : null}
@@ -706,7 +742,7 @@ export default function App() {
                 )}
               </section>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
                 <button
                   type="button"
                   className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-ekd-gold/55"
@@ -742,7 +778,7 @@ export default function App() {
           ) : null}
 
           {screen === "meetings" ? (
-            <section className="mx-auto w-full max-w-[1080px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <section className="w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
                 <div>
                   <h2 className="m-0 text-sm font-semibold text-ekd-brown">Your meetings</h2>
@@ -855,7 +891,7 @@ export default function App() {
           ) : null}
 
           {screen === "join" ? (
-            <div className="grid items-start gap-10 lg:grid-cols-2">
+            <div className="grid items-start gap-6 lg:grid-cols-2">
               <div>
                 <h1 className="font-display m-0 text-[clamp(2rem,4vw,2.75rem)] text-ekd-brown">
                   {t("join.title")}
@@ -921,12 +957,34 @@ export default function App() {
                   ? "Set a title and start time. Saving creates a meeting you can share."
                   : "Sign in to save a scheduled meeting."}
               </p>
+              <div className="grid items-start gap-x-6 gap-y-3 lg:grid-cols-2">
+              <div className="grid gap-3">
               <Field id="title" label="Title">
-                <input id="title" className={inputClass} defaultValue="Team meeting" />
+                <input id="title" className={inputClass} value={scheduleTitle} onChange={(e) => setScheduleTitle(e.target.value)} />
               </Field>
               <Field id="when" label="Start (local)">
-                <input id="when" className={inputClass} type="datetime-local" />
+                <input
+                  id="when"
+                  className={inputClass}
+                  type="datetime-local"
+                  value={scheduleStart}
+                  onChange={(e) => setScheduleStart(e.target.value)}
+                />
               </Field>
+              {scheduleIdMode === "generate" ? (
+                <Field id="schedule-pass" label={t("join.passcode")}>
+                  <input
+                    id="schedule-pass"
+                    className={inputClass}
+                    type="password"
+                    autoComplete="off"
+                    value={schedulePasscode}
+                    onChange={(e) => setSchedulePasscode(e.target.value)}
+                  />
+                </Field>
+              ) : null}
+              </div>
+              <div className="grid gap-3">
               <MeetingIdChoice
                 mode={scheduleIdMode}
                 name="schedule-id-mode"
@@ -937,20 +995,19 @@ export default function App() {
                 onChange={setScheduleIdMode}
                 onRetry={retryPersonalRoom}
               />
+              <label className="flex items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" checked={scheduleLobby} onChange={(e) => setScheduleLobby(e.target.checked)} />
+                Waiting room: you let people in
+              </label>
+              </div>
+              </div>
               <div className="flex flex-wrap gap-3">
                 <Btn
                   variant="primary"
-                  onClick={() => {
-                    if (!signedIn) {
-                      go("auth");
-                      return;
-                    }
-                    // Schedule save still stubbed; ID mode is wired for when createMeeting is hooked up.
-                    void scheduleIdMode;
-                    go("home");
-                  }}
+                  disabled={busy || (signedIn && !scheduleStart)}
+                  onClick={() => void saveSchedule()}
                 >
-                  {signedIn ? "Save draft (stub)" : "Sign in to schedule"}
+                  {!signedIn ? "Sign in to schedule" : busy ? "Saving…" : "Save meeting"}
                 </Btn>
                 <Btn onClick={() => go("home")}>Cancel</Btn>
               </div>
@@ -1003,9 +1060,9 @@ export default function App() {
               <p className="m-0 text-sm text-ekd-charcoal/65">
                 Meeting: {join?.meetingId || parseMeetingId(meetingInput) || "—"}
               </p>
-              <div className="grid aspect-video place-items-center rounded-[10px] bg-room-elevated text-ekd-ivory">
-                Camera preview (stub)
-              </div>
+              <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+              <DevicePreview />
+              <div className="grid gap-3">
               <Field id="name" label="Display name">
                 <input
                   id="name"
@@ -1038,21 +1095,6 @@ export default function App() {
                   placeholder="From the invitation link or host"
                 />
               </Field>
-              <div>
-                <span id="lvl" className="text-sm font-semibold">
-                  Mic level
-                </span>
-                <div
-                  className="mt-1 h-1.5 overflow-hidden rounded-full bg-ekd-brown/10"
-                  role="meter"
-                  aria-labelledby="lvl"
-                  aria-valuenow={42}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <span className="block h-full w-[42%] bg-ekd-navy" />
-                </div>
-              </div>
               {error ? <p className="m-0 text-sm text-ekd-maroon" role="alert">{error}</p> : null}
               <div className="flex flex-wrap gap-3">
                 <Btn
@@ -1063,6 +1105,8 @@ export default function App() {
                   {busy ? "Joining…" : "Join"}
                 </Btn>
                 <Btn onClick={() => go("join")}>Back</Btn>
+              </div>
+              </div>
               </div>
             </Panel>
           ) : null}
@@ -1090,7 +1134,7 @@ export default function App() {
               <p className="m-0 text-ekd-charcoal/65">
                 Thanks for joining. Local recordings stay on this device.
               </p>
-              <Btn variant="primary" onClick={() => go("home")}>
+              <Btn variant="primary" className="w-fit" onClick={() => go("home")}>
                 Back to home
               </Btn>
             </Panel>
@@ -1099,6 +1143,7 @@ export default function App() {
           {screen === "settings" ? (
             <Panel>
               <h1 className="font-display m-0 text-[2rem] text-ekd-brown">{t("settings.title")}</h1>
+              <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
               <div className="grid gap-2 rounded-[10px] border border-ekd-brown/10 p-4">
                 <p className="m-0 text-sm font-semibold">{t("settings.language")}</p>
                 <p className="m-0 text-sm text-ekd-charcoal/65">{t("settings.languageHint")}</p>
@@ -1115,13 +1160,22 @@ export default function App() {
                   ))}
                 </select>
               </div>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" defaultChecked />
-                Prefer original sound (less processing)
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" />
-                Desktop notifications
+              <label className="flex items-start gap-3 rounded-[10px] border border-ekd-brown/10 p-4">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={originalSound}
+                  onChange={(e) => {
+                    setOriginalSound(e.target.checked);
+                    setPrefersOriginalSound(e.target.checked);
+                  }}
+                />
+                <span>
+                  <strong className="block text-sm">Original sound</strong>
+                  <span className="text-sm text-ekd-charcoal/65">
+                    For music and instruments. Turns off noise and echo removal from your next meeting.
+                  </span>
+                </span>
               </label>
               <div className="grid gap-2 rounded-[10px] border border-ekd-brown/10 p-4">
                 <p className="m-0 text-sm font-semibold">{t("update.settingsTitle")}</p>
@@ -1166,10 +1220,11 @@ export default function App() {
                   ) : null}
                 </div>
               </div>
+              </div>
               <p className="m-0 text-sm text-ekd-charcoal/55">
                 API: {apiBase()}
               </p>
-              <Btn onClick={() => go("home")}>Done</Btn>
+              <Btn className="w-fit" onClick={() => go("home")}>Done</Btn>
             </Panel>
           ) : null}
             </main>

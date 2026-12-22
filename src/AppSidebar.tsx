@@ -60,20 +60,20 @@ export function AppSidebar({
   const initials = displayName.trim().slice(0, 1).toUpperCase() || "G";
 
   return (
-    <aside className="flex w-[232px] shrink-0 flex-col border-e border-white/10 bg-ekd-navy px-3 py-4 text-white">
+    <aside className="flex w-[72px] shrink-0 flex-col overflow-y-auto border-e border-white/10 bg-ekd-navy px-3 py-4 md:w-[232px] text-white">
       <button
         type="button"
-        className="mb-8 flex items-center gap-3 rounded-lg px-2 py-1.5 text-left text-white hover:bg-white/5"
+        className="mb-6 flex items-center gap-3 rounded-lg py-1.5 md:px-2 text-left text-white hover:bg-white/5"
         onClick={() => onNavigate("home")}
       >
         <img
-          src="/ekd-connect.png"
+          src="/logo-small.webp"
           alt=""
           width={42}
           height={42}
           className="size-[42px] shrink-0 rounded-lg bg-white/95 p-0.5 object-contain"
         />
-        <span className="min-w-0">
+        <span className="hidden min-w-0 md:block">
           <strong className="block truncate font-display text-base leading-tight">EKD Connect</strong>
           <span className="mt-1 block text-[11px] leading-tight text-white/60">
             Where everyone has a place
@@ -91,6 +91,8 @@ export function AppSidebar({
                 ? "bg-white/12 text-white"
                 : "text-white/70 hover:bg-white/7 hover:text-white"
             }`}
+            title={t(item.label)}
+            aria-label={t(item.label)}
             aria-current={screen === item.id ? "page" : undefined}
             onClick={() => onNavigate(item.id)}
           >
@@ -98,16 +100,16 @@ export function AppSidebar({
               <span className="absolute inset-y-2 left-0 w-[3px] rounded-e bg-ekd-gold" />
             ) : null}
             <NavIcon name={item.icon} />
-            {t(item.label)}
+            <span className="hidden md:inline">{t(item.label)}</span>
           </button>
         ))}
       </nav>
 
       <div className="mt-auto grid gap-3 border-t border-white/10 pt-4">
-        <label className="grid gap-1.5 px-1 text-[11px] font-semibold text-white/55">
-          {t("settings.language")}
+        <label className="hidden gap-1.5 text-[11px] md:grid md:px-1 font-semibold text-white/55">
+          <span className="hidden md:inline">{t("settings.language")}</span>
           <select
-            className="min-h-9 rounded-md border border-white/15 bg-white/5 px-2 text-xs font-medium text-white"
+            className="min-h-9 w-full rounded-md border border-white/15 bg-white/5 px-2 text-xs font-medium text-white"
             value={locale}
             aria-label={t("settings.language")}
             onChange={(event) => onLocaleChange(event.target.value as Locale)}
@@ -124,7 +126,7 @@ export function AppSidebar({
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/12 text-xs font-bold text-ekd-light-gold">
             {initials}
           </span>
-          <span className="min-w-0 flex-1">
+          <span className="hidden min-w-0 flex-1 md:block">
             <span className="block truncate text-xs font-semibold">{displayName}</span>
             <span className="block text-[10px] text-white/55">
               {signedIn ? "Signed in" : "Guest"}
@@ -135,7 +137,7 @@ export function AppSidebar({
         {signedIn ? (
           <button
             type="button"
-            className="rounded-md px-2 py-1.5 text-left text-xs font-semibold text-white/65 hover:bg-white/7 hover:text-white"
+            className="rounded-md py-1.5 text-center text-xs md:px-2 md:text-left font-semibold text-white/65 hover:bg-white/7 hover:text-white"
             onClick={onSignOut}
           >
             {t("nav.signOut")}
@@ -143,7 +145,7 @@ export function AppSidebar({
         ) : (
           <button
             type="button"
-            className="rounded-md px-2 py-1.5 text-left text-xs font-semibold text-ekd-light-gold hover:bg-white/7"
+            className="rounded-md py-1.5 text-center text-xs md:px-2 md:text-left font-semibold text-ekd-light-gold hover:bg-white/7"
             onClick={() => onNavigate("auth")}
           >
             {t("nav.signIn")}
