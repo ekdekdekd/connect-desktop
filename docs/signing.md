@@ -27,6 +27,8 @@ Set with `gh secret set` after `gsu ekdekdekd`:
 | `APPLE_ID` / `APPLE_TEAM_ID` / `APPLE_APP_SPECIFIC_PASSWORD` | Optional | Notarization |
 | `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` | Optional | Windows Authenticode |
 
+On macOS the signature is applied by Tauri while it packs the installers. With the five Apple secrets the app is signed with the Developer ID and notarized; without them it gets an ad-hoc signature. `WINDOWS_CERTIFICATE` is reserved: the workflow does not use it yet, so Windows shows an "unknown publisher" warning.
+
 Workflow: `.github/workflows/desktop-release.yml` on tags `v*`. Missing updater key fails validate; Apple/Windows Authenticode stay optional.
 
 ## macOS Gatekeeper interim (no / expired Apple cert)

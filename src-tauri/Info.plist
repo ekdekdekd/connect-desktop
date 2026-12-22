@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSCameraUsageDescription</key>
+  <string>EKD Connect uses the camera so others can see you in meetings.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>EKD Connect uses the microphone so others can hear you in meetings.</string>
+</dict>
+</plist>

@@ -65,6 +65,16 @@ jobs:
               src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
               src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz
               src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
+          - platform: macOS Intel
+            artifact_name: macos-x64
+            os: macos-latest
+            macos_deployment_target: "11.0"
+            rust_target: x86_64-apple-darwin
+            bundles: app,dmg
+            artifact_paths: |
+              src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+              src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz
+              src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           - platform: Linux x64
             artifact_name: linux-x64
             os: ubuntu-22.04
@@ -97,6 +107,8 @@ jobs:
 
       - run: npm ci
 
+      - run: npm test
+
       - name: Detect Apple Developer ID secrets
         if: runner.os == 'macOS'
         id: apple
@@ -113,8 +125,27 @@ jobs:
             echo "Apple Developer ID + notarization secrets present."
           else
             echo "apple_ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Apple secrets missing/expired — will ad-hoc sign .app. Users must run scripts/macos-unquarantine.sh after download. Not notarized."
+            echo "::warning::Apple secrets missing/expired — will ad-hoc sign the app. Users must run scripts/macos-unquarantine.sh after download. Not notarized."
           fi
+
+      # Tauri signs before it packs the installers, so signing has to be set up here:
+      # a signature added after the build never reaches the files people download.
+      - name: Use the Apple Developer ID and notarize
+        if: runner.os == 'macOS' && steps.apple.outputs.apple_ready == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_PASSWORD; do
+            { echo "${name}<<EKD_END_OF_VALUE"; printf '%s\n' "${!name}"; echo "EKD_END_OF_VALUE"; } >> "$GITHUB_ENV"
+          done
+
+      - name: Use an ad-hoc signature (not notarized)
+        if: runner.os == 'macOS' && steps.apple.outputs.apple_ready != 'true'
+        run: echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
 
       - name: Build signed updater bundle and installer
         run: npm run tauri -- build --target ${{ matrix.rust_target }} --bundles ${{ matrix.bundles }}
@@ -123,15 +154,15 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
-      - name: Ad-hoc codesign macOS app (interim, not notarized)
-        if: runner.os == 'macOS' && steps.apple.outputs.apple_ready != 'true'
+      - name: Check the Mac app's signature and camera permission
+        if: runner.os == 'macOS'
         run: |
-          chmod +x scripts/macos/ci-adhoc-sign.sh scripts/macos-unquarantine.sh
-          bash scripts/macos/ci-adhoc-sign.sh .
-          # Ship helper script as a release-side artifact next to updater archives
-          mkdir -p src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos
-          cp scripts/macos-unquarantine.sh \
-            "src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos/macos-unquarantine.sh"
+          set -euo pipefail
+          app="$(find "src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos" -maxdepth 1 -name '*.app' -print -quit)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -d --entitlements - --xml "$app" | grep -q com.apple.security.device.camera
+          /usr/libexec/PlistBuddy -c "Print :NSCameraUsageDescription" "$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$app/Contents/Info.plist"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -141,7 +172,7 @@ jobs:
           retention-days: 7
 
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'macOS'
+        if: matrix.artifact_name == 'macos-arm64'
         with:
           name: connect-desktop-macos-unquarantine
           path: scripts/macos-unquarantine.sh
