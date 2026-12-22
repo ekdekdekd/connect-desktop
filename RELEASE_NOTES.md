@@ -1,5 +1,15 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.17
+
+- Every screen now uses the full window, and the app works in windows down to 600 by 480.
+- Shared screens are shown whole, and the camera comes back when sharing stops.
+- See your camera and check your microphone before joining.
+- Schedule a meeting with a start time, passcode and waiting room.
+- Up to 5 by 5 people per page in a meeting.
+- New "Original sound" setting for music and instruments.
+- Mac: the app now asks for camera and microphone access, and there is a version for Intel Macs.
+
 ## v0.1.16
 
 - Add a privacy-conscious network diagnostics export for LiveKit connection and media statistics.

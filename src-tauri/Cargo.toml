@@ -1,6 +1,6 @@
 [package]
 name = "connect-desktop"
-version = "0.1.16"
+version = "0.1.17"
 description = "EKD Connect desktop client"
 authors = ["EKD Digital"]
 edition = "2024"
