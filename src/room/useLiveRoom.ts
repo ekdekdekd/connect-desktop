@@ -5,11 +5,10 @@ import {
   RoomEvent,
   Track,
   type LocalTrackPublication,
-  type RemoteParticipant,
-  type RemoteTrack,
-  type RemoteTrackPublication,
 } from "livekit-client";
+import { microphoneOptions } from "../soundSetting";
 import { api } from "../api";
+import { isMuted, isSharingScreen, shownVideo, showVideo } from "./remoteMedia";
 import {
   decodeWire,
   encodeWire,
@@ -29,6 +28,7 @@ export type LiveTile = {
   muted: boolean;
   cameraOff: boolean;
   handUp: boolean;
+  sharingScreen: boolean;
 };
 
 type Options = {
@@ -89,8 +89,6 @@ export function useLiveRoom(opts: Options) {
   const cameraOffRef = useRef(cameraOff);
   const mutedRef = useRef(muted);
   const remoteVideos = useRef(new Map<string, HTMLVideoElement>());
-  const remoteMuted = useRef(new Map<string, boolean>());
-  const remoteCamOff = useRef(new Map<string, boolean>());
   const hands = useRef(new Map<string, boolean>());
   const mediaUrlRef = useRef(opts.mediaUrl);
   const switchBusyRef = useRef(false);
@@ -111,6 +109,7 @@ export function useLiveRoom(opts: Options) {
         muted: tileState.muted,
         cameraOff: tileState.cameraOff,
         handUp: tileState.handUp,
+        sharingScreen: false,
       },
     ];
     if (room) {
@@ -119,9 +118,10 @@ export function useLiveRoom(opts: Options) {
           id: p.identity,
           label: p.name || p.identity,
           kind: "remote",
-          muted: remoteMuted.current.get(p.identity) ?? true,
-          cameraOff: remoteCamOff.current.get(p.identity) ?? true,
+          muted: isMuted(p),
+          cameraOff: !shownVideo(p),
           handUp: hands.current.get(p.identity) ?? false,
+          sharingScreen: isSharingScreen(p),
         });
       }
     }
@@ -183,22 +183,6 @@ export function useLiveRoom(opts: Options) {
     [stopLocalPreview],
   );
 
-  const attachRemote = useCallback(
-    (track: RemoteTrack, _pub: RemoteTrackPublication, participant: RemoteParticipant) => {
-      if (track.kind === Track.Kind.Audio) {
-        track.attach();
-        remoteMuted.current.set(participant.identity, false);
-      }
-      if (track.kind === Track.Kind.Video) {
-        remoteCamOff.current.set(participant.identity, false);
-        const el = remoteVideos.current.get(participant.identity);
-        if (el) track.attach(el);
-      }
-      refreshTiles();
-    },
-    [refreshTiles],
-  );
-
   const handleWire = useCallback(
     (payload: RoomWire) => {
       if (payload.t === "chat") {
@@ -225,6 +209,59 @@ export function useLiveRoom(opts: Options) {
     [opts.participantId, refreshTiles],
   );
 
+  const wireRoom = useCallback(
+    (r: Room) => {
+      // A room that has been replaced must not change what is on screen.
+      const current = () => roomRef.current === r;
+      const update = () => {
+        if (!current()) return;
+        for (const [id, el] of remoteVideos.current) {
+          const participant = r.remoteParticipants.get(id);
+          if (participant) showVideo(participant, el);
+        }
+        refreshTiles();
+      };
+      r.on(RoomEvent.ConnectionStateChanged, (state) => {
+        if (!current()) return;
+        const connected = state === ConnectionState.Connected;
+        setLive(connected || state === ConnectionState.Reconnecting);
+        setMediaPending(!connected);
+        setStatus(`Connection: ${state}`);
+      });
+      r.on(RoomEvent.TrackSubscribed, (track) => {
+        if (track.kind === Track.Kind.Audio) track.attach();
+        update();
+      });
+      r.on(RoomEvent.TrackUnsubscribed, (track) => {
+        track.detach();
+        update();
+      });
+      r.on(RoomEvent.TrackUnpublished, update);
+      r.on(RoomEvent.TrackMuted, update);
+      r.on(RoomEvent.TrackUnmuted, update);
+      r.on(RoomEvent.ParticipantConnected, update);
+      r.on(RoomEvent.ParticipantDisconnected, (p) => {
+        remoteVideos.current.delete(p.identity);
+        hands.current.delete(p.identity);
+        update();
+      });
+      r.on(RoomEvent.LocalTrackPublished, (publication: LocalTrackPublication) => {
+        if (publication.source === Track.Source.Camera && localVideoRef.current) {
+          publication.track?.attach(localVideoRef.current);
+        }
+      });
+      r.on(RoomEvent.LocalTrackUnpublished, (publication) => {
+        // Also reached when sharing is stopped from the system's own bar.
+        if (publication.source === Track.Source.ScreenShare && current()) setSharing(false);
+      });
+      r.on(RoomEvent.DataReceived, (payload) => {
+        const wire = decodeWire(payload);
+        if (wire && current()) handleWire(wire);
+      });
+    },
+    [handleWire, refreshTiles],
+  );
+
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
@@ -235,53 +272,6 @@ export function useLiveRoom(opts: Options) {
         void startLocalPreview(!cameraOffRef.current);
         return;
       }
-
-      const wireRoom = (r: Room) => {
-        r.on(RoomEvent.ConnectionStateChanged, (state) => {
-          if (cancelled) return;
-          const connected = state === ConnectionState.Connected;
-          setLive(connected || state === ConnectionState.Reconnecting);
-          setMediaPending(!connected);
-          setStatus(`Connection: ${state}`);
-        });
-        r.on(RoomEvent.TrackSubscribed, attachRemote);
-        r.on(RoomEvent.TrackUnsubscribed, (track, pub, participant) => {
-          track.detach();
-          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
-          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
-          refreshTiles();
-        });
-        r.on(RoomEvent.ParticipantConnected, () => refreshTiles());
-        r.on(RoomEvent.ParticipantDisconnected, (p) => {
-          for (const publication of p.trackPublications.values()) {
-            publication.track?.detach();
-          }
-          remoteVideos.current.delete(p.identity);
-          hands.current.delete(p.identity);
-          refreshTiles();
-        });
-        r.on(RoomEvent.LocalTrackPublished, (publication: LocalTrackPublication) => {
-          if (publication.source === Track.Source.Camera && localVideoRef.current) {
-            publication.track?.attach(localVideoRef.current);
-          }
-        });
-        r.on(RoomEvent.DataReceived, (payload) => {
-          const wire = decodeWire(payload);
-          if (wire) handleWire(wire);
-        });
-        r.on(RoomEvent.TrackMuted, (pub, participant) => {
-          if (participant.isLocal) return;
-          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
-          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
-          refreshTiles();
-        });
-        r.on(RoomEvent.TrackUnmuted, (pub, participant) => {
-          if (participant.isLocal) return;
-          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, false);
-          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, false);
-          refreshTiles();
-        });
-      };
 
       const connectOnce = async (url: string, token: string) => {
         const active = roomRef.current;
@@ -315,7 +305,7 @@ export function useLiveRoom(opts: Options) {
         refreshTiles();
       };
 
-      const first = new Room({ adaptiveStream: true, dynacast: true });
+      const first = new Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: microphoneOptions() });
       roomRef.current = first;
       wireRoom(first);
 
@@ -337,7 +327,7 @@ export function useLiveRoom(opts: Options) {
               } catch {
                 /* ignore */
               }
-              const retryRoom = new Room({ adaptiveStream: true, dynacast: true });
+              const retryRoom = new Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: microphoneOptions() });
               roomRef.current = retryRoom;
               wireRoom(retryRoom);
               await connectOnce(tok.media.url, tok.room_token);
@@ -364,8 +354,7 @@ export function useLiveRoom(opts: Options) {
       stopLocalPreview();
     };
   }, [
-    attachRemote,
-    handleWire,
+    wireRoom,
     opts.mediaMode,
     opts.mediaUrl,
     opts.meetingId,
@@ -537,10 +526,7 @@ export function useLiveRoom(opts: Options) {
     remoteVideos.current.set(id, el);
     const room = roomRef.current;
     const p = room?.remoteParticipants.get(id);
-    if (!p) return;
-    for (const pub of p.trackPublications.values()) {
-      if (pub.track && pub.kind === Track.Kind.Video) pub.track.attach(el);
-    }
+    if (p) showVideo(p, el);
   }, []);
 
   const captureDiagnostics = useCallback(async () => {
@@ -611,44 +597,12 @@ export function useLiveRoom(opts: Options) {
           /* ignore */
         }
         remoteVideos.current.clear();
-        remoteMuted.current.clear();
-        remoteCamOff.current.clear();
         hands.current.clear();
         setChatMessages([]);
 
-        const r = new Room({ adaptiveStream: true, dynacast: true });
+        const r = new Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: microphoneOptions() });
         roomRef.current = r;
-        r.on(RoomEvent.ConnectionStateChanged, (state) => {
-          setStatus(`Connection: ${state}`);
-        });
-        r.on(RoomEvent.TrackSubscribed, attachRemote);
-        r.on(RoomEvent.TrackUnsubscribed, (_t, pub, participant) => {
-          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
-          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
-          refreshTiles();
-        });
-        r.on(RoomEvent.ParticipantConnected, () => refreshTiles());
-        r.on(RoomEvent.ParticipantDisconnected, (p) => {
-          remoteVideos.current.delete(p.identity);
-          hands.current.delete(p.identity);
-          refreshTiles();
-        });
-        r.on(RoomEvent.DataReceived, (payload) => {
-          const wire = decodeWire(payload);
-          if (wire) handleWire(wire);
-        });
-        r.on(RoomEvent.TrackMuted, (pub, participant) => {
-          if (participant.isLocal) return;
-          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, true);
-          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, true);
-          refreshTiles();
-        });
-        r.on(RoomEvent.TrackUnmuted, (pub, participant) => {
-          if (participant.isLocal) return;
-          if (pub.kind === Track.Kind.Audio) remoteMuted.current.set(participant.identity, false);
-          if (pub.kind === Track.Kind.Video) remoteCamOff.current.set(participant.identity, false);
-          refreshTiles();
-        });
+        wireRoom(r);
 
         const url = tok.media?.url || mediaUrlRef.current;
         stopLocalPreview();
@@ -690,8 +644,7 @@ export function useLiveRoom(opts: Options) {
     },
     [
       activeBreakoutId,
-      attachRemote,
-      handleWire,
+      wireRoom,
       opts.mediaMode,
       opts.meetingId,
       opts.participantId,

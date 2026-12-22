@@ -14,13 +14,13 @@ describe("calculateGalleryLayout", () => {
 
   it("reduces the page capacity when the gallery area is smaller", () => {
     const large = calculateGalleryLayout(50, 1600, 900);
-    const compact = calculateGalleryLayout(50, 900, 600);
+    const compact = calculateGalleryLayout(50, 640, 420);
     const huge = calculateGalleryLayout(50, 5000, 5000);
 
-    expect(large.pageSize).toBeLessThanOrEqual(49);
+    expect(large.pageSize).toBeLessThanOrEqual(25);
     expect(compact.pageSize).toBeLessThan(large.pageSize);
     expect(compact.pageSize).toBeLessThan(50);
-    expect(huge.pageSize).toBe(49);
+    expect(huge.pageSize).toBe(25);
   });
 
   it("keeps every participant visible when the count fits the page", () => {

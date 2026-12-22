@@ -393,7 +393,7 @@ export function RoomView({
     <div className="grid h-dvh max-h-dvh min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-room-bg text-ekd-ivory">
       <div className="flex flex-wrap items-center gap-3 border-b border-ekd-ivory/10 bg-room-surface px-5 py-3">
         <img
-          src="/ekd-connect.png"
+          src="/logo-small.webp"
           alt=""
           width={32}
           height={32}
@@ -415,7 +415,7 @@ export function RoomView({
           sidebarOpen ? "md:grid-cols-[minmax(0,1fr)_minmax(260px,22rem)]" : "grid-cols-1"
         }`}
       >
-        <div className="flex min-h-0 flex-col overflow-hidden p-4">
+        <div className="flex min-h-0 flex-col overflow-hidden p-2">
           {diagnosticsError ? (
             <p
               className="mb-3 rounded-md border border-amber-700/50 bg-amber-950/70 px-3 py-2 text-sm text-amber-100"
@@ -471,7 +471,7 @@ export function RoomView({
                 ) : (
                   <video
                     ref={(el) => room.bindRemoteVideo(tile.id, el)}
-                    className={`h-full w-full object-cover ${tile.cameraOff ? "hidden" : ""}`}
+                    className={`h-full w-full ${tile.sharingScreen ? "object-contain" : "object-cover"} ${tile.cameraOff ? "hidden" : ""}`}
                     autoPlay
                     playsInline
                   />
@@ -479,14 +479,21 @@ export function RoomView({
                 {tile.cameraOff ? (
                   <div className="grid h-full place-items-center">
                     <span
-                      className="grid size-16 place-items-center rounded-full text-lg font-bold text-white"
-                      style={{ background: avatarColor(tile.label) }}
+                      className="grid place-items-center rounded-full font-bold text-white"
+                      style={{
+                        background: avatarColor(tile.label),
+                        width: galleryLayout.tileHeight * 0.5,
+                        height: galleryLayout.tileHeight * 0.5,
+                        fontSize: galleryLayout.tileHeight * 0.2,
+                      }}
                     >
                       {initials(tile.label)}
                     </span>
                   </div>
                 ) : null}
-                <div className="absolute inset-x-0 bottom-0 flex min-h-10 items-center justify-center gap-2 bg-black/45 px-3 py-1.5 text-center text-sm">
+                <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-black/45 px-3 py-1.5 text-center"
+                  style={{ fontSize: Math.min(20, Math.max(12, galleryLayout.tileHeight * 0.05)) }}
+                >
                   <span className="min-w-0 max-w-[75%] truncate text-center">{tile.label}</span>
                   {tile.muted ? <span className="opacity-70">Muted</span> : null}
                   {tile.handUp ? <span aria-label="Hand raised">✋</span> : null}

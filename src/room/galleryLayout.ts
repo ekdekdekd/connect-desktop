@@ -1,7 +1,8 @@
 const TILE_ASPECT_RATIO = 16 / 9;
-const MIN_TILE_WIDTH = 220;
-const MIN_TILE_HEIGHT = 124;
-const MAX_GALLERY_TILES = 49;
+const MIN_TILE_WIDTH = 170;
+const MIN_TILE_HEIGHT = 95;
+const MAX_GALLERY_TILES = 25;
+const MAX_SIDE = 5;
 const GALLERY_GAP = 12;
 
 export type GalleryLayout = {
@@ -34,8 +35,8 @@ export function calculateGalleryLayout(
   const safeHeight = Math.max(0, height);
   let pageSize = 1;
 
-  for (let rows = 1; rows <= 7; rows++) {
-    for (let columns = 1; columns <= 7; columns++) {
+  for (let rows = 1; rows <= MAX_SIDE; rows++) {
+    for (let columns = 1; columns <= MAX_SIDE; columns++) {
       const size = getTileSize(columns, rows, safeWidth, safeHeight);
       if (size.width >= MIN_TILE_WIDTH && size.height >= MIN_TILE_HEIGHT) {
         pageSize = Math.max(pageSize, Math.min(columns * rows, MAX_GALLERY_TILES));
@@ -46,9 +47,9 @@ export function calculateGalleryLayout(
   const visibleCount = Math.max(1, Math.min(count, pageSize));
   let bestLayout: GalleryLayout | undefined;
 
-  for (let columns = 1; columns <= Math.min(visibleCount, 7); columns++) {
+  for (let columns = 1; columns <= Math.min(visibleCount, MAX_SIDE); columns++) {
     const rows = Math.ceil(visibleCount / columns);
-    if (rows > 7) continue;
+    if (rows > MAX_SIDE) continue;
 
     const size = getTileSize(columns, rows, safeWidth, safeHeight);
     if (size.width < MIN_TILE_WIDTH || size.height < MIN_TILE_HEIGHT) continue;
