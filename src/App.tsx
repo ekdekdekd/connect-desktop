@@ -3,7 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, apiBase, ApiError, getAccessToken, setAccessToken, type JoinContext, type Meeting } from "./api";
 import { AppSidebar } from "./AppSidebar";
-import { parseAuthDeepLink } from "./authDeepLink";
+import { acceptSignIn, startSignIn } from "./authDeepLink";
 import { getRememberedDisplayName, normalizeDisplayName, rememberDisplayName } from "./displayName";
 import { getLocale, initLocale, setLocale, subscribeLocale, t, type Locale } from "./i18n";
 import { joinErrorMessage } from "./joinErrors";
@@ -81,7 +81,7 @@ export default function App() {
   useEffect(() => {
     const applyAuthUrls = (urls: string[]) => {
       for (const raw of urls) {
-        const token = parseAuthDeepLink(raw);
+        const token = acceptSignIn(raw);
         if (!token) continue;
         setAccessToken(token);
         setDisplayName("");
@@ -247,7 +247,7 @@ export default function App() {
     setError("");
     try {
       // client=desktop → API cookie → web callback redirects to ekd-connect://
-      await openUrl(`${apiBase()}/auth/google?client=desktop`);
+      await openUrl(`${apiBase()}/auth/google?client=desktop&nonce=${startSignIn()}`);
     } catch {
       setError(t("auth.googleOpenFailed"));
     }
