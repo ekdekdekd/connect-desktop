@@ -158,8 +158,8 @@ export function useUpdater() {
     };
   }, [checkNow]);
 
-  const downloadUpdate = useCallback(async (): Promise<void> => {
-    if (!pendingRef.current || phaseRef.current === "downloading") return;
+  const downloadUpdate = useCallback(async (): Promise<boolean> => {
+    if (!pendingRef.current || phaseRef.current === "downloading") return false;
     setUserInitiatedError(false);
     setErrorDetail("");
     setProgress(EMPTY_PROGRESS);
@@ -170,10 +170,12 @@ export function useUpdater() {
       });
       setProgress((prev) => ({ ...prev, percent: 100 }));
       setPhase("ready");
+      return true;
     } catch (err) {
       setErrorDetail(err instanceof Error ? err.message : String(err));
       setUserInitiatedError(true);
       setPhase("error");
+      return false;
     }
   }, []);
 
@@ -190,6 +192,14 @@ export function useUpdater() {
       setPhase("error");
     }
   }, []);
+
+  /** One tap: download, then install and restart unless that would cut off a meeting. */
+  const updateNow = useCallback(
+    async (canRestart: () => boolean): Promise<void> => {
+      if ((await downloadUpdate()) && canRestart()) await restartApp();
+    },
+    [downloadUpdate, restartApp],
+  );
 
   const dismiss = useCallback(() => {
     setDismissedVersion(version);
@@ -223,6 +233,7 @@ export function useUpdater() {
     noticeVisible,
     checkNow,
     downloadUpdate,
+    updateNow,
     restartApp,
     dismiss,
     reopen,

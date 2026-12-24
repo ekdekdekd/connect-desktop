@@ -59,7 +59,7 @@ export function SettingsScreen({
         </span>
       </label>
       <div className="grid gap-2 rounded-[10px] border border-ekd-brown/10 p-4">
-        <p className="m-0 text-sm font-semibold">{t("update.settingsTitle")}</p>
+        <p className="m-0 text-sm font-semibold">{t("about.title")}</p>
         <p className="m-0 text-sm text-ekd-charcoal/65">
           {t("update.currentVersion", { version: APP_VERSION })}
         </p>
