@@ -1,9 +1,16 @@
+# Every push to main makes signed installers (kept 7 days, not published).
+# Only a v* tag publishes a release that installed apps update to.
 name: Desktop release
 
 on:
   push:
+    branches: [main]
     tags:
       - "v*"
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -20,6 +27,22 @@ jobs:
       - id: tag
         run: echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
 
+      - name: Report which signing keys are set (names only)
+        env:
+          HAS_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+          HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          HAS_APPLE_ID: ${{ secrets.APPLE_ID != '' }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+          HAS_APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
+        run: |
+          for name in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_SPECIFIC_PASSWORD; do
+            var="HAS_$name"
+            [ "${!var}" = true ] && state=set || state=missing
+            echo "::notice title=signing-key::$name $state"
+          done
+
       - name: Require updater signing key
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -30,6 +53,7 @@ jobs:
           fi
 
       - name: Require tag matches tauri.conf.json version
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
@@ -183,7 +207,7 @@ jobs:
     name: Publish GitHub Release
     # Win/Linux artifacts are enough for Latest; do not block if one matrix OS is cancelled.
     needs: [validate, build]
-    if: ${{ always() && needs.validate.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.validate.result == 'success' && needs.build.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
