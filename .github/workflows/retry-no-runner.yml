@@ -1,0 +1,33 @@
+# GitHub sometimes gives up on finding a machine (mostly Macs) and fails the
+# run although no step ran. Run those jobs once more; real failures stay failed.
+name: Retry when GitHub had no runner
+
+on:
+  workflow_run:
+    workflows: [Desktop release]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-run if no runner picked a job up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          for check in $(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[].check_run_url | split("/") | last'); do
+            if gh api "repos/$REPO/check-runs/$check/annotations" --jq '.[].message' | grep -q "was not acquired by Runner"; then
+              gh run rerun "$RUN_ID" --failed -R "$REPO"
+              exit 0
+            fi
+          done
+          echo "A real failure: not retried."

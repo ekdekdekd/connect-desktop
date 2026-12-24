@@ -5,6 +5,8 @@ name: Desktop release
 on:
   push:
     branches: [main]
+    # Docs alone need no new build. (GitHub ignores this filter for tags.)
+    paths-ignore: ["**.md", "docs/**", ".gitignore"]
     tags:
       - "v*"
 
