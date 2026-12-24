@@ -6,7 +6,7 @@ on:
   workflow_run:
     workflows: [Desktop release]
     types: [completed]
-    branches: [main]
+    branches: [main, "v*"]
 
 permissions:
   actions: write
