@@ -207,9 +207,9 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    # Win/Linux artifacts are enough for Latest; do not block if one matrix OS is cancelled.
+    # Every platform must have built: a release without one breaks its update check.
     needs: [validate, build]
-    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.validate.result == 'success' && needs.build.result != 'failure' }}
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.validate.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

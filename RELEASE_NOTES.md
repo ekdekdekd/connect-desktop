@@ -1,5 +1,10 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.18
+
+- A moving banner tells you when a new version is ready; one tap downloads it, installs it and restarts the app. It never restarts during a meeting.
+- Settings now has an About section with the installed version and Check for updates.
+
 ## v0.1.17
 
 - Every screen now uses the full window, and the app works in windows down to 600 by 480.
