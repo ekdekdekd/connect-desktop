@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, apiBase, ApiError, getAccessToken, setAccessToken, type JoinContext, type Meeting } from "./api";
@@ -55,6 +55,8 @@ export default function App() {
     setScreen(next);
   };
   const immersive = screen === "room";
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
   const pageTitle: Record<Screen, string> = {
     home: t("nav.home"),
     meetings: t("nav.meetings"),
@@ -383,7 +385,10 @@ export default function App() {
                 </Btn>
               ) : null}
             </header>
-            <UpdateNotice updater={updater} />
+            <UpdateNotice
+              updater={updater}
+              onUpdate={() => void updater.updateNow(() => screenRef.current !== "room")}
+            />
             <main className="min-w-0 flex-1 overflow-y-auto px-4 py-5 md:px-6">
           {authNotice && screen !== "auth" ? (
             <div

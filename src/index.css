@@ -57,84 +57,62 @@
 }
 
 /* In-app updater notice */
-.update-card {
-  position: relative;
-  max-width: min(680px, calc(100% - 48px));
-  margin: 12px 24px 0 auto;
-  padding: 14px 16px;
-  display: grid;
-  gap: 10px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--color-ekd-navy) 45%, transparent);
-  background: color-mix(in srgb, var(--color-ekd-ivory) 94%, white);
-  box-shadow: 0 16px 40px -18px rgba(24, 46, 95, 0.55);
-}
-
-.update-card--error {
-  border-color: color-mix(in srgb, var(--color-ekd-maroon) 55%, transparent);
-}
-
-.update-card__head {
+.update-banner {
   display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.update-card__badge {
   flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-ekd-navy) 18%, transparent);
-  color: var(--color-ekd-navy);
-  font-weight: 800;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: #fdf3e1;
+  border-bottom: 1px solid rgba(122, 31, 43, 0.25);
 }
 
-.update-card--error .update-card__badge {
-  background: color-mix(in srgb, var(--color-ekd-maroon) 18%, transparent);
-  color: var(--color-ekd-maroon);
+.update-banner--error {
+  background: #fdecec;
 }
 
-.update-card__title {
-  margin: 0;
-  font-size: 0.98rem;
-  font-weight: 700;
-  color: var(--color-ekd-brown);
-}
-
-.update-card__notes,
-.update-card__text {
-  margin: 0;
-  color: color-mix(in srgb, var(--color-ekd-charcoal) 70%, transparent);
-  font-size: 0.82rem;
-  line-height: 1.45;
-  white-space: pre-line;
-}
-
-.update-card__progress {
-  width: 100%;
-  height: 10px;
-  appearance: none;
-  border: none;
-  border-radius: 999px;
+.update-banner__track {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  background: color-mix(in srgb, var(--color-ekd-brown) 12%, transparent);
+  white-space: nowrap;
+  text-align: start;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.update-card__progress::-webkit-progress-bar {
-  background: color-mix(in srgb, var(--color-ekd-brown) 12%, transparent);
+.update-banner__scroll {
+  display: inline-block;
+  padding-inline-start: 100%;
+  animation: update-marquee 18s linear infinite;
 }
 
-.update-card__progress::-webkit-progress-value {
-  background: linear-gradient(90deg, var(--color-ekd-navy), var(--color-ekd-gold));
-  border-radius: 999px;
+[dir="rtl"] .update-banner__scroll {
+  animation-name: update-marquee-rtl;
 }
 
-.update-card__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
+.update-banner:hover .update-banner__scroll,
+.update-banner:focus-within .update-banner__scroll {
+  animation-play-state: paused;
 }
+
+@keyframes update-marquee {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes update-marquee-rtl {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-banner__scroll {
+    animation: none;
+    padding-inline-start: 0;
+  }
+}
+
