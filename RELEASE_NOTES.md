@@ -1,5 +1,9 @@
 # EKD Connect Desktop — release notes
 
+## v0.1.19
+
+- Safer Google sign-in: the app only accepts a sign-in that it started itself.
+
 ## v0.1.18
 
 - A moving banner tells you when a new version is ready; one tap downloads it, installs it and restarts the app. It never restarts during a meeting.
